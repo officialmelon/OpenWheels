@@ -115,6 +115,8 @@ target_link_libraries(OpenWheelsXboxProbe PRIVATE OpenWheelsBox2D)
 xsdk_add_shaders(OpenWheelsXboxProbe
     ow_quad.vert
     ow_quad.frag
+    ow_textured.vert
+    ow_textured.frag
 )
 
 xsdk_add_xex(OpenWheelsXboxProbe
