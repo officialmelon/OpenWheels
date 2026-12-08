@@ -277,6 +277,7 @@ bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount)
     xsdk_built_shader_set_literals(&ow_quad_vert);
     xsdk_built_shader_set_literals(&ow_quad_frag);
     xsdk_gpu_set_vertex_constants(OW_QUAD_VERT_PUSH, g_mvp, OW_QUAD_VERT_PUSH_REGISTERS);
+    xsdk_gpu_set_blend(&g_alphaBlend);
     xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), byteCount);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, vertexCount);
     g_lastFence = xsdk_gpu_fence();
