@@ -208,8 +208,9 @@ void setMvp(const float matrix[16])
 
 void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
 {
-    if (!g_initialized || width == 0 || height == 0)
+    if (!g_initialized)
         return;
+    // A zero-area rectangle is useful for fully clipped draws.
     xsdk_gpu_set_scissor(x, y, width, height);
 }
 
