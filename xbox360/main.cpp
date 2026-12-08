@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 #include "Box2D/Box2D.h"
 
@@ -45,6 +46,7 @@ struct QuadVertex {
 constexpr uint32_t kQuadVertexCount = 6;
 constexpr uint32_t kQuadVertexBytes = kQuadVertexCount * sizeof(QuadVertex);
 constexpr uint32_t kQuadStrideBytes = sizeof(QuadVertex);
+const uint32_t kQuadStreamStrides[] = { kQuadStrideBytes };
 
 XsdkShader g_quadVertexShader = {};
 XsdkShader g_quadPixelShader = {};
@@ -73,7 +75,7 @@ bool openQuadRenderer()
             &g_quadVertexShader,
             kQuadVertexLayout,
             sizeof(kQuadVertexLayout) / sizeof(kQuadVertexLayout[0]),
-            (const uint32_t[]){ kQuadStrideBytes });
+            kQuadStreamStrides);
     }
     if (!NT_SUCCESS(status)) {
         xsdk_log_write("OpenWheelsXboxProbe: 2D shader setup failed: 0x%08X",
@@ -113,7 +115,7 @@ bool openQuadRenderer()
 void closeQuadRenderer()
 {
     if (g_quadVertices) {
-        xsdk_gpu_free(const_cast<uint32_t*>(g_quadVertices));
+        xsdk_gpu_free(g_quadVertices);
         g_quadVertices = nullptr;
     }
     xsdk_shader_free(&g_quadPixelShader);
