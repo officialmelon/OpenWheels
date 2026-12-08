@@ -34,14 +34,15 @@ target_compile_options(OpenWheelsBox2D PRIVATE
 
 # Compile the controller provider against the same input abstraction used by the game.
 # It is an object-only target until the Cocos/XSDK platform runtime is brought together.
-add_library(OpenWheelsXboxGamepadAdapter OBJECT
+add_library(OpenWheelsXboxPlatformAdapters OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/input/Gamepad.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxSaveStore.cpp"
 )
-target_include_directories(OpenWheelsXboxGamepadAdapter PRIVATE
+target_include_directories(OpenWheelsXboxPlatformAdapters PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../src"
 )
-target_compile_options(OpenWheelsXboxGamepadAdapter PRIVATE
+target_compile_options(OpenWheelsXboxPlatformAdapters PRIVATE
     -Wall
     -Wextra
     -Werror
