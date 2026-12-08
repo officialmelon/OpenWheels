@@ -380,3 +380,43 @@ void GLESDebugDraw::DrawString(int x, int y, const char* string, ...)
 }
 
 // @005be9e4
+void GLESDebugDraw::DrawAABB(b2AABB* aabb, const b2Color& color)
+{
+#if defined(OW_XBOX360)
+    if (!aabb)
+        return;
+
+    const Vec2 lower(aabb->lowerBound.x * mRatio, aabb->lowerBound.y * mRatio);
+    const Vec2 upper(aabb->upperBound.x * mRatio, aabb->upperBound.y * mRatio);
+    const Vec2 lowerRight(upper.x, lower.y);
+    const Vec2 upperLeft(lower.x, upper.y);
+
+    std::vector<XenosVertex> triangles;
+    triangles.reserve(24);
+    xboxDebugAppendLine(triangles, lower, lowerRight,
+                        color.r, color.g, color.b, 1.0f);
+    xboxDebugAppendLine(triangles, lowerRight, upper,
+                        color.r, color.g, color.b, 1.0f);
+    xboxDebugAppendLine(triangles, upper, upperLeft,
+                        color.r, color.g, color.b, 1.0f);
+    xboxDebugAppendLine(triangles, upperLeft, lower,
+                        color.r, color.g, color.b, 1.0f);
+    xboxDebugSubmit(triangles);
+#else
+    mShaderProgram->use();
+    mShaderProgram->setUniformsForBuiltins();
+    mShaderProgram->setUniformLocationWith4f(
+        mColorLocation, color.r, color.g, color.b, 1.0f);
+
+    GLfloat glVertices[] = {
+        aabb->lowerBound.x * mRatio, aabb->lowerBound.y * mRatio,
+        aabb->upperBound.x * mRatio, aabb->lowerBound.y * mRatio,
+        aabb->upperBound.x * mRatio, aabb->upperBound.y * mRatio,
+        aabb->lowerBound.x * mRatio, aabb->upperBound.y * mRatio,
+    };
+    glVertexAttribPointer(
+        GLProgram::VERTEX_ATTRIB_POSITION, 2, GL_FLOAT, GL_FALSE, 0, glVertices);
+    glDrawArrays(GL_LINE_LOOP, 0, 4);
+    CC_INCREMENT_GL_DRAWN_BATCHES_AND_VERTICES(1, 4);
+#endif
+}
