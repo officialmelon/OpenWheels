@@ -4,6 +4,7 @@
 
 #include "TerrainNode.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
