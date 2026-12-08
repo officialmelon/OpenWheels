@@ -61,7 +61,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          make -C xsdk -j"$(nproc)" build/libxsdk.a build/host/libxsc.so
+          make -C xsdk \
+            TOOLCHAIN="$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-" \
+            -j"$(nproc)" build/libxsdk.a build/host/libxsc.so
           test -s xsdk/build/libxsdk.a
           test -s xsdk/build/host/libxsc.so
 
