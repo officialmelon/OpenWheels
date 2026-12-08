@@ -123,7 +123,7 @@ file(GLOB OW_XBOX_GAME_INCLUDE_DIRS LIST_DIRECTORIES true
 )
 list(FILTER OW_XBOX_GAME_INCLUDE_DIRS INCLUDE REGEX "/src/(game|editor)/[^/]+$")
 add_library(OpenWheelsXboxGameCore OBJECT
-    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxMain.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/game_main.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/app/AppDelegate.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/render/FFDrawNode.cpp"
