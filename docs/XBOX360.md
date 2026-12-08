@@ -1,0 +1,113 @@
+# Xbox 360 status (xsdk)
+
+OpenWheels is **not yet ported to the Xbox 360**. The `xbox360/` CMake
+project in this tree is an isolated bootstrap executable. It deliberately
+does not compile or link the game or cocos2d-x.
+
+The bootstrap is useful because it exercises the actual xsdk C++ toolchain
+and the minimum console services needed by a native title:
+
+- XEX packaging through `xsdk_add_xex`;
+- Xenos GPU initialization and 720p presentation;
+- text rendering through `xsdk_text_*`;
+- controller polling through `XamInputGetState`;
+- controller vibration through `XamInputSetState`;
+- orderly GPU/presentation shutdown.
+
+It uses no Happy Wheels assets and does not redistribute any proprietary game
+content.
+
+## Requirements
+
+- Linux or Windows with WSL 2.
+- A built [xenosworks/xsdk](https://github.com/xenosworks/xsdk) checkout.
+- The xsdk PowerPC toolchain installed separately.
+- CMake 3.25+, Ninja and Python 3.11+, as required by xsdk.
+- An RGH/JTAG Xbox 360 or another environment that can run unsigned XEX
+  homebrew. A retail Xbox 360 cannot run these unsigned titles.
+
+Follow the upstream [xsdk getting-started guide](https://github.com/xenosworks/xsdk/blob/main/docs/GETTING_STARTED.md)
+to build xsdk and install its toolchain. The paths below follow that guide.
+
+## Build the bootstrap XEX
+
+From the OpenWheels repository root:
+
+```sh
+export XSDK_SDK="$HOME/xsdk"
+export XSDK_TOOLCHAIN="$HOME/xsdk-gcc"
+
+cmake -S xbox360 -B build/xbox360 -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$XSDK_SDK/cmake/xsdk.cmake" \
+  -DXSDK_TOOLCHAIN="$XSDK_TOOLCHAIN" \
+  -DCMAKE_BUILD_TYPE=Release
+
+cmake --build build/xbox360
+```
+
+The output is:
+
+```text
+build/xbox360/OpenWheelsXboxProbe.xex
+```
+
+The probe uses title ID `0x4F575850` (`OWXP`) so that this diagnostic
+title has a separate save namespace. Choose and verify a unique title ID
+before turning a future game build into a distributable title.
+
+## Run and inspect
+
+Copy the XEX to a directory on the console and launch it from a homebrew
+dashboard or file manager. It displays a colour-changing background and
+diagnostic text. Move the left stick to change the background, hold A to test
+vibration, and press Back to exit.
+
+xsdk writes `OpenWheelsXboxProbe.log` beside the XEX. Inspect that log for
+initialization errors and the reported display dimensions. Xenia can be used
+for an additional smoke check, but xsdk's own documentation cautions that
+Xenia is not a substitute for testing on the console.
+
+## What remains before this is an OpenWheels port
+
+The current bootstrap is intentionally not described as a playable port. At
+minimum, the following engineering work remains:
+
+| Area | Required work | Status |
+| --- | --- | --- |
+| Cocos2d-x build | Cross-compile cocos2d-x 3.17.2 and its required dependencies for PowerPC/xsdk; replace incompatible prebuilt libraries | Not started |
+| Cocos platform layer | Implement the platform application, file utilities, writable paths, system services and lifecycle required by Cocos | Not started |
+| Renderer | Implement a Cocos renderer backed by xsdk's Xenos GPU API; support sprites, batching, geometry, blending, textures and render targets | Not started |
+| Shaders | Inventory the game's GLSL, compile with xost and rewrite unsupported shader constructs | Not started |
+| Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | Not started |
+| Audio | Adapt Cocos AudioEngine to a supported Xbox audio implementation (for example, FAudio-xenon); verify OGG decoding and concurrent effects | Not started |
+| Storage | Implement Cocos FileUtils/UserDefault equivalents with Xbox paths and XAM save packages | Not started |
+| Physics | Build the repository's modified Box2D source for PowerPC; run the existing parity checks and investigate floating-point differences | Not started |
+| Assets and content | Define a user-supplied asset staging layout and load the required game data without committing proprietary assets | Not started |
+| Full game validation | Run campaign levels, editor features and supported online flows on actual hardware | Not started |
+
+The standalone project is kept separate from the root CMake build so that
+Windows, Linux, macOS, Android and iOS configurations are not affected by
+the xsdk cross-toolchain.
+
+## Why this is a separate target
+
+The root CMake project builds cocos2d-x 3.17.2 and uses platform-specific
+dependencies and entry points for the existing desktop/iOS targets. The
+Windows dependency prebuilts are 32-bit x86, and the other platform libraries
+are not PowerPC Xbox libraries. They cannot be linked into an Xbox XEX.
+
+xsdk exposes a low-level Xenos GPU API, not an existing Cocos2d-x/OpenGL
+backend. A successful probe build therefore validates the SDK integration,
+not the game renderer or the complete Cocos runtime.
+
+Useful references:
+
+- [OpenWheels build configuration](../CMakeLists.txt)
+- [OpenWheels platform source tree](../src/platform/)
+- [OpenWheels custom DrawNode](../src/game/render/FFDrawNode.cpp)
+- [OpenWheels blood compositor](../src/qol/BloodCompositor.cpp)
+- [OpenWheels audio controller](../src/game/audio/SoundController.h)
+- [xsdk CMake toolchain](https://github.com/xenosworks/xsdk/blob/main/cmake/xsdk.cmake)
+- [xsdk GPU API](https://github.com/xenosworks/xsdk/blob/main/include/xsdk/gpu.h)
+- [xsdk text API](https://github.com/xenosworks/xsdk/blob/main/include/xsdk/text.h)
+- [xsdk pitfalls](https://github.com/xenosworks/xsdk/blob/main/docs/PITFALLS.md)

@@ -1,0 +1,215 @@
+// OpenWheels Xbox 360 bootstrap probe.
+//
+// This is a platform/toolchain smoke test, not the OpenWheels game. It proves
+// that the xsdk C++ toolchain can produce a title which opens Xenos
+// presentation, draws text, reads a controller and exits cleanly.
+//
+// Keep this target independent of cocos2d-x until an Xbox renderer and the
+// required Cocos platform services have been implemented.
+
+#include <cstdint>
+
+#include "xsdk/gpu.h"
+#include "xsdk/kernel.h"
+#include "xsdk/log.h"
+#include "xsdk/present.h"
+#include "xsdk/splash.h"
+#include "xsdk/text.h"
+
+namespace {
+
+constexpr uint32_t kSplashMilliseconds = 1200;
+constexpr uint32_t kBufferCount = 2;
+constexpr uint32_t kSwapInterval = 1;
+constexpr uint32_t kPresentTimeoutMilliseconds = 5000;
+constexpr uint32_t kGpuWaitTimeoutMilliseconds = 1000;
+constexpr uint16_t kRumbleSpeed = 0x4000;
+
+uint32_t channelFromStick(int16_t value)
+{
+    const int32_t shifted = static_cast<int32_t>(value) + 32768;
+    return static_cast<uint32_t>(shifted) >> 8;
+}
+
+uint32_t backgroundColour(const INPUT_GAMEPAD& pad)
+{
+    // Follow the same stick/trigger colour mapping as xsdk's hello sample.
+    const uint32_t dim = 255u - pad.left_trigger;
+    const uint32_t red = channelFromStick(pad.thumb_lx);
+    const uint32_t green = channelFromStick(pad.thumb_ry);
+    const uint32_t blue = pad.right_trigger;
+
+    return 0xFF000000u
+        | ((red * dim / 255u) << 16)
+        | ((green * dim / 255u) << 8)
+        | (blue * dim / 255u);
+}
+
+void setRumble(bool enabled)
+{
+    const uint16_t speed = enabled ? kRumbleSpeed : 0u;
+    const INPUT_VIBRATION vibration = { speed, speed };
+
+    const uint32_t result = XamInputSetState(0, 0, &vibration);
+    if (result != ERROR_SUCCESS) {
+        xsdk_log_write(
+            "OpenWheelsXboxProbe: XamInputSetState failed: 0x%08X",
+            static_cast<unsigned>(result));
+    }
+}
+
+bool run(uint32_t width, uint32_t height)
+{
+    uint32_t lastInputResult = ERROR_SUCCESS;
+    bool rumbling = false;
+    bool frameLoopHealthy = true;
+
+    for (;;) {
+        INPUT_STATE input = {};
+        const uint32_t inputResult = XamInputGetState(0, 0, &input);
+
+        if (inputResult != lastInputResult) {
+            xsdk_log_write(
+                "OpenWheelsXboxProbe: XamInputGetState returned 0x%08X",
+                static_cast<unsigned>(inputResult));
+            lastInputResult = inputResult;
+        }
+
+        if (inputResult != ERROR_SUCCESS) {
+            input = {};
+        }
+
+        if ((input.gamepad.buttons & INPUT_GAMEPAD_BACK) != 0) {
+            break;
+        }
+
+        const bool requestRumble =
+            (input.gamepad.buttons & INPUT_GAMEPAD_A) != 0;
+        if (requestRumble != rumbling) {
+            setRumble(requestRumble);
+            rumbling = requestRumble;
+        }
+
+        uint32_t frameAddress = 0;
+        const NTSTATUS beginStatus = xsdk_present_begin(
+            &frameAddress, kPresentTimeoutMilliseconds);
+        if (!NT_SUCCESS(beginStatus)) {
+            xsdk_log_write(
+                "OpenWheelsXboxProbe: xsdk_present_begin failed: 0x%08X",
+                static_cast<unsigned>(beginStatus));
+            frameLoopHealthy = false;
+            break;
+        }
+
+        // A resolve copies the previous eDRAM frame to the front buffer and
+        // clears eDRAM to this frame's colour. The second frame is therefore
+        // the first fully initialized one, as in xsdk's hello sample.
+        xsdk_gpu_set_target(width, height);
+        xsdk_text_draw(
+            48, 48, 2, 0xFFFFFFFFu,
+            "OpenWheels\n"
+            "Xbox 360 xsdk bootstrap\n"
+            "\n"
+            "GPU presentation: active\n"
+            "Text rendering: active\n"
+            "Controller: active when connected\n"
+            "\n"
+            "Move the left stick to change the background.\n"
+            "Hold A to test controller vibration.\n"
+            "Press BACK to exit."
+        );
+
+        xsdk_gpu_resolve(
+            frameAddress,
+            width,
+            height,
+            backgroundColour(input.gamepad));
+        xsdk_present_end();
+    }
+
+    if (rumbling) {
+        setRumble(false);
+    }
+
+    return frameLoopHealthy;
+}
+
+} // namespace
+
+int main()
+{
+    xsdk_log_write("OpenWheelsXboxProbe: starting");
+
+    // xsdk_splash_show owns the display temporarily and must run before the
+    // title opens the GPU.
+    const NTSTATUS splashStatus = xsdk_splash_show(kSplashMilliseconds);
+    if (!NT_SUCCESS(splashStatus)) {
+        xsdk_log_write(
+            "OpenWheelsXboxProbe: xsdk_splash_show failed: 0x%08X",
+            static_cast<unsigned>(splashStatus));
+    }
+
+    NTSTATUS status = xsdk_gpu_open();
+    if (!NT_SUCCESS(status)) {
+        xsdk_log_write(
+            "OpenWheelsXboxProbe: xsdk_gpu_open failed: 0x%08X",
+            static_cast<unsigned>(status));
+        return 1;
+    }
+
+    uint32_t width = 0;
+    uint32_t height = 0;
+    status = xsdk_present_open(
+        XSDK_DISPLAY_720P,
+        kBufferCount,
+        kSwapInterval,
+        &width,
+        &height);
+    if (!NT_SUCCESS(status)) {
+        xsdk_log_write(
+            "OpenWheelsXboxProbe: xsdk_present_open failed: 0x%08X",
+            static_cast<unsigned>(status));
+        (void)xsdk_gpu_close();
+        return 1;
+    }
+
+    status = xsdk_text_open();
+    if (!NT_SUCCESS(status)) {
+        xsdk_log_write(
+            "OpenWheelsXboxProbe: xsdk_text_open failed: 0x%08X",
+            static_cast<unsigned>(status));
+        xsdk_present_close();
+        (void)xsdk_gpu_close();
+        return 1;
+    }
+
+    xsdk_log_write(
+        "OpenWheelsXboxProbe: display is %ux%u",
+        static_cast<unsigned>(width),
+        static_cast<unsigned>(height));
+
+    const bool ran = run(width, height);
+
+    // Drain queued draws before releasing the text resources they reference.
+    status = xsdk_gpu_wait(
+        xsdk_gpu_fence(), kGpuWaitTimeoutMilliseconds);
+    if (!NT_SUCCESS(status)) {
+        xsdk_log_write(
+            "OpenWheelsXboxProbe: xsdk_gpu_wait failed: 0x%08X",
+            static_cast<unsigned>(status));
+    }
+
+    xsdk_text_close();
+    xsdk_present_close();
+
+    status = xsdk_gpu_close();
+    if (!NT_SUCCESS(status)) {
+        xsdk_log_write(
+            "OpenWheelsXboxProbe: xsdk_gpu_close failed: 0x%08X",
+            static_cast<unsigned>(status));
+        return 1;
+    }
+
+    xsdk_log_write("OpenWheelsXboxProbe: stopped cleanly");
+    return ran ? 0 : 1;
+}
