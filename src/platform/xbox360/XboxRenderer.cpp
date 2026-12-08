@@ -112,8 +112,10 @@ bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor)
 
     uint32_t source = 0;
     uint32_t destination = 0;
-    if (!convert(glSourceFactor, &source) || !convert(glDestinationFactor, &destination))
+    if (!convert(glSourceFactor, &source) || !convert(glDestinationFactor, &destination) ||
+        glDestinationFactor == 0x0308) { // GL_SRC_ALPHA_SATURATE is source-only.
         return false;
+    }
 
     if (!g_initialized)
         return false;
