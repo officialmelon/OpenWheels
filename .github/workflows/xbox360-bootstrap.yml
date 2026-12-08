@@ -11,6 +11,7 @@ on:
       - "thirdparty/box2d/**"
       - "docs/XBOX360.md"
       - "tools/patch_cocos_xbox360.py"
+      - "tools/prepare_xbox_assets.py"
       - ".github/workflows/xbox360-bootstrap.yml"
   pull_request:
     paths:
