@@ -198,7 +198,9 @@ add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/render/FFDrawNode.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/level/TerrainNode.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/debug/GLESDebugDraw.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/level/BackgroundLayer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/qol/BloodCompositor.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/qol/ColorFilter.cpp"
 )
 target_include_directories(OpenWheelsXboxGameCore PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
