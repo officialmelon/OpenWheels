@@ -187,6 +187,31 @@ void setMvp(const float matrix[16])
         std::memcpy(g_mvp, matrix, sizeof(g_mvp));
 }
 
+bool setTextureFiltering(TextureId texture, bool linear)
+{
+    if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots)
+        return false;
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used)
+        return false;
+
+    const XsdkSampler sampler = {
+        linear ? XSDK_FILTER_LINEAR : XSDK_FILTER_POINT,
+        linear ? XSDK_FILTER_LINEAR : XSDK_FILTER_POINT,
+        XSDK_FILTER_POINT,
+        XSDK_ADDRESS_CLAMP,
+        XSDK_ADDRESS_CLAMP,
+        0.0f,
+        1,
+        0,
+        1,
+        XSDK_ADDRESS_CLAMP,
+        XSDK_BORDER_BLACK
+    };
+    xsdk_texture_sampler_state(&record.sampler, &sampler);
+    return true;
+}
+
 TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes)
 {
     if (!g_initialized || !rgba || width == 0 || height == 0 || rowBytes < width * 4u)
