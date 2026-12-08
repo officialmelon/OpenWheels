@@ -72,7 +72,42 @@ target_compile_options(OpenWheelsBox2D PRIVATE
 # It is an object-only target until the Cocos/XSDK platform runtime is brought together.
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
+)
+
+# The Xenos renderer and Cocos command bridge are one reusable static library.
+# Its shader header is generated for this target and is shared by the diagnostic
+# probe and the eventual full Cocos application.
+add_library(OpenWheelsXboxRenderer STATIC
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxRenderer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxCocosRendererBridge.cpp"
+)
+target_include_directories(OpenWheelsXboxRenderer PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform/linux"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/base"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/external"
+)
+target_compile_definitions(OpenWheelsXboxRenderer PRIVATE
+    LINUX=1
+    OW_XBOX360=1
+    OW_PLATFORM_XBOX360=1
+)
+target_compile_options(OpenWheelsXboxRenderer PRIVATE
+    -Wall
+    -Wextra
+    -Werror
+    -ffp-contract=off
+    -fno-fast-math
+)
+xsdk_add_shaders(OpenWheelsXboxRenderer
+    ow_quad.vert
+    ow_quad.frag
+    ow_textured.vert
+    ow_textured.frag
 )
 target_include_directories(OpenWheelsXboxPlatformAdapters PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
@@ -289,7 +324,6 @@ target_compile_options(OpenWheelsXboxCocosPlatform PRIVATE
 
 add_executable(OpenWheelsXboxProbe
     main.cpp
-    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxRenderer.cpp"
 )
 
 target_compile_options(OpenWheelsXboxProbe PRIVATE
@@ -303,17 +337,13 @@ target_include_directories(OpenWheelsXboxProbe PRIVATE
 target_sources(OpenWheelsXboxProbe PRIVATE
     $<TARGET_OBJECTS:OpenWheelsXboxStorage>
 )
-target_link_libraries(OpenWheelsXboxProbe PRIVATE OpenWheelsBox2D)
+target_link_libraries(OpenWheelsXboxProbe PRIVATE
+    OpenWheelsBox2D
+    OpenWheelsXboxRenderer
+)
 
 # A distinct title ID keeps this diagnostic executable's save namespace
 # separate from any future OpenWheels game title.
-# Compile the first Xenos-backed 2D primitive shaders used by the renderer bring-up.
-xsdk_add_shaders(OpenWheelsXboxProbe
-    ow_quad.vert
-    ow_quad.frag
-    ow_textured.vert
-    ow_textured.frag
-)
 
 xsdk_add_xex(OpenWheelsXboxProbe
     TITLE_ID 0x4F575850
