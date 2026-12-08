@@ -101,6 +101,19 @@ void GLViewXSDK::pollEvents()
     // The Xenos target is cleared by resolving the frame at swapBuffers().
     // Scene commands are submitted to this eDRAM target in between.
     xsdk_gpu_set_target(_frameWidth, _frameHeight);
+
+    // eDRAM contents are undefined until the first resolve. Seed the target
+    // with an opaque black clear before Cocos writes its first scene frame.
+    // The following present_end resolves the completed scene into the same
+    // display buffer, so this initialization is not a separate visible frame.
+    static bool initialTargetCleared = false;
+    if (!initialTargetCleared) {
+        xsdk_gpu_resolve(
+            _frameAddress, _frameWidth, _frameHeight, 0xFF000000u);
+        xsdk_gpu_set_target(_frameWidth, _frameHeight);
+        initialTargetCleared = true;
+    }
+
     openwheels::xbox360::renderer::setScissorRect(0, 0, _frameWidth, _frameHeight);
     _frameReady = true;
 }
