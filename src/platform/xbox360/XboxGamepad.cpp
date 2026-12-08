@@ -15,6 +15,12 @@ namespace openwheels {
 namespace pad {
 namespace {
 
+// Keep the controller structures' XAM ABI sizes explicit. A layout change here
+// would silently corrupt button, trigger or stick state at the kernel boundary.
+static_assert(sizeof(INPUT_GAMEPAD) == 12, "Unexpected XAM INPUT_GAMEPAD layout");
+static_assert(sizeof(INPUT_STATE) == 16, "Unexpected XAM INPUT_STATE layout");
+static_assert(sizeof(INPUT_VIBRATION) == 4, "Unexpected XAM INPUT_VIBRATION layout");
+
 constexpr uint32_t kControllerCount = 4;
 
 bool pressed(const INPUT_GAMEPAD& pad, uint16_t mask)
