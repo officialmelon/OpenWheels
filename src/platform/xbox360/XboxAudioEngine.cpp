@@ -420,7 +420,14 @@ int AudioEngineImpl::preload(
 
 void AudioEngineImpl::update(float)
 {
-    std::vector<std::pair<int, std::function<void(int, const std::string&)>>> finished;
+    struct FinishedEvent
+    {
+        int id;
+        std::string path;
+        std::function<void(int, const std::string&)> callback;
+    };
+    std::vector<FinishedEvent> finished;
+
     for (auto& pair : _channels) {
         ChannelInfo& info = pair.second;
         if (!info.voice || info.paused || info.loop || info.finished)
@@ -431,15 +438,20 @@ void AudioEngineImpl::update(float)
         if (state.BuffersQueued == 0) {
             destroyVoice(info);
             info.finished = true;
-            if (info.callback)
-                finished.emplace_back(info.id, info.callback);
+            // Keep the path alive across the callback: game callbacks may stop
+            // this ID synchronously, erasing the ChannelInfo that owns path.
+            finished.push_back({info.id, info.path, info.callback});
         }
     }
 
-    for (const auto& event : finished) {
-        auto it = _channels.find(event.first);
-        if (it != _channels.end())
-            event.second(event.first, it->second.path);
+    for (const FinishedEvent& event : finished) {
+        if (event.callback)
+            event.callback(event.id, event.path);
+
+        // Cocos AudioEngine owns a separate ID/path/profile registry. Remove
+        // the ID even when a caller did not install a finish callback. This is
+        // also safe if the callback already stopped the same ID.
+        AudioEngine::stop(event.id);
     }
 }
 
