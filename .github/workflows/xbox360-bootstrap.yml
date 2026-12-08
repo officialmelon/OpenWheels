@@ -31,6 +31,15 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Install CMake and Ninja
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake ninja-build
+          cmake --version
+          ninja --version
+
       - name: Configure with xsdk
         shell: bash
         run: |
