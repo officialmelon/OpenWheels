@@ -14,6 +14,24 @@ set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Compile the exact modified Box2D source used by OpenWheels. The root build
+# normally adds this library after cocos2d-x and replaces its ext_box2d
+# dependency; the isolated Xbox probe needs only the static library itself.
+set(OW_BOX2D_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/box2d")
+file(GLOB_RECURSE OW_BOX2D_SOURCES CONFIGURE_DEPENDS
+    "${OW_BOX2D_ROOT}/Box2D/*.cpp"
+)
+if(NOT OW_BOX2D_SOURCES)
+    message(FATAL_ERROR "OpenWheels Box2D sources not found in ${OW_BOX2D_ROOT}")
+endif()
+
+add_library(OpenWheelsBox2D STATIC ${OW_BOX2D_SOURCES})
+target_include_directories(OpenWheelsBox2D PUBLIC "${OW_BOX2D_ROOT}")
+target_compile_options(OpenWheelsBox2D PRIVATE
+    -ffp-contract=off
+    -fno-fast-math
+)
+
 add_executable(OpenWheelsXboxProbe
     main.cpp
 )
@@ -23,6 +41,7 @@ target_compile_options(OpenWheelsXboxProbe PRIVATE
     -Wextra
     -Werror
 )
+target_link_libraries(OpenWheelsXboxProbe PRIVATE OpenWheelsBox2D)
 
 # A distinct title ID keeps this diagnostic executable's save namespace
 # separate from any future OpenWheels game title.
