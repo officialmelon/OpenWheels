@@ -2,12 +2,13 @@
 
 OpenWheels is **not yet ported to the Xbox 360**. The `xbox360/` CMake
 project in this tree is an isolated bootstrap executable. It deliberately
-does not compile or link the game or cocos2d-x.
+does not compile or link cocos2d-x or the OpenWheels game scenes.
 
-The bootstrap is useful because it exercises the actual xsdk C++ toolchain
-and the minimum console services needed by a native title:
+The bootstrap exercises several real parts of the Xbox target:
 
 - XEX packaging through `xsdk_add_xex`;
+- cross-compilation of OpenWheels' modified Box2D source;
+- a fixed-step Box2D gravity/contact smoke test;
 - Xenos GPU initialization and 720p presentation;
 - text rendering through `xsdk_text_*`;
 - controller polling through `XamInputGetState`;
@@ -15,7 +16,8 @@ and the minimum console services needed by a native title:
 - orderly GPU/presentation shutdown.
 
 It uses no Happy Wheels assets and does not redistribute any proprietary game
-content.
+content. The Box2D check is a small runtime smoke test, not the project's
+campaign physics parity suite.
 
 ## Requirements
 
@@ -60,19 +62,22 @@ The GitHub Actions workflow checks out the xsdk source, builds its documented
 PowerPC C/C++ toolchain, builds `libxsdk.a` and the host shader compiler, then
 uses the same CMake cross-build and uploads the XEX as an Actions artifact.
 It uses a longer timeout because the C++ cross-toolchain is built from source.
-This validates the compiler/linker/packaging path; it is not a hardware test.
+This validates the cross-compiler/linker/packaging path; it is not a hardware
+test.
 
 ## Run and inspect
 
 Copy the XEX to a directory on the console and launch it from a homebrew
-dashboard or file manager. It displays a colour-changing background and
+dashboard or file manager. Before opening the display, the probe runs its
+Box2D gravity/contact test. Its log reports whether the body settled near the
+expected floor height. It then displays a colour-changing background and
 diagnostic text. Move the left stick to change the background, hold A to test
 vibration, and press Back to exit.
 
 xsdk writes `OpenWheelsXboxProbe.log` beside the XEX. Inspect that log for
-initialization errors and the reported display dimensions. Xenia can be used
-for an additional smoke check, but xsdk's own documentation cautions that
-Xenia is not a substitute for testing on the console.
+the Box2D result, initialization errors and display dimensions. Xenia can be
+used for an additional smoke check, but xsdk's own documentation cautions
+that Xenia is not a substitute for testing on the console.
 
 ## What remains before this is an OpenWheels port
 
@@ -88,7 +93,7 @@ minimum, the following engineering work remains:
 | Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | Not started |
 | Audio | Adapt Cocos AudioEngine to a supported Xbox audio implementation (for example, FAudio-xenon); verify OGG decoding and concurrent effects | Not started |
 | Storage | Implement Cocos FileUtils/UserDefault equivalents with Xbox paths and XAM save packages | Not started |
-| Physics | Build the repository's modified Box2D source for PowerPC; run the existing parity checks and investigate floating-point differences | Not started |
+| Physics | Build and link the modified Box2D sources; run the Xbox probe's fixed-step gravity/contact smoke test; then run the full campaign parity suite | Probe coverage added; hardware and campaign parity not validated |
 | Assets and content | Define a user-supplied asset staging layout and load the required game data without committing proprietary assets | Not started |
 | Full game validation | Run campaign levels, editor features and supported online flows on actual hardware | Not started |
 
@@ -105,12 +110,14 @@ are not PowerPC Xbox libraries. They cannot be linked into an Xbox XEX.
 
 xsdk exposes a low-level Xenos GPU API, not an existing Cocos2d-x/OpenGL
 backend. A successful probe build therefore validates the SDK integration,
-not the game renderer or the complete Cocos runtime.
+Box2D cross-compilation and basic XEX runtime, not the game renderer or the
+complete Cocos runtime.
 
 Useful references:
 
 - [OpenWheels build configuration](../CMakeLists.txt)
 - [OpenWheels platform source tree](../src/platform/)
+- [OpenWheels modified Box2D](../thirdparty/box2d/README.md)
 - [OpenWheels custom DrawNode](../src/game/render/FFDrawNode.cpp)
 - [OpenWheels blood compositor](../src/qol/BloodCompositor.cpp)
 - [OpenWheels audio controller](../src/game/audio/SoundController.h)
