@@ -4,7 +4,7 @@ OpenWheels is **not yet ported to the Xbox 360**. The `xbox360/` CMake
 project in this tree is an isolated bootstrap executable. It deliberately
 does not compile or link cocos2d-x or the OpenWheels game scenes.
 
-The current branch now has both a diagnostic bootstrap and an initial Cocos/Xenos integration layer. The full game is not yet a playable Xbox title.
+The current branch now has both a diagnostic bootstrap and an initial Cocos/Xenos integration layer. The full game is not yet a playable Xbox title. The Xbox CMake project also has an object-only target for the platform-neutral OpenWheels source tree (including the game/editor, input, online and QoL modules) plus the game entry point. This target improves cross-compile coverage, but it does not link the objects into the probe or a game XEX.
 
 The diagnostic target exercises several real parts of the Xbox target:
 
@@ -22,7 +22,7 @@ The diagnostic target exercises several real parts of the Xbox target:
 - an XAM saved-game package adapter that mounts a title-specific `save:` drive and exposes `save:/OpenWheels/` as the writable path;
 - orderly GPU/presentation shutdown.
 
-The in-progress game integration also includes an XSDK-backed Cocos `GLView` frame lifecycle, Xenos scissor mapping, an initial `CCRenderer` triangle/texture bridge, and Xenos implementations of `FFDrawNode` triangle, line and point callbacks. The optional offscreen blood blur is disabled on Xbox until Xenos render targets are implemented. These are currently compiled as object-level integration targets; the uploaded XEX is still the separate probe, not the game.
+The in-progress game integration also includes an XSDK-backed Cocos `GLView` frame lifecycle, Xenos scissor mapping, an initial `CCRenderer` triangle/texture bridge, and Xenos implementations of `FFDrawNode`, `TerrainNode` and Box2D debug-draw geometry. The optional offscreen blood blur and GL post-processing are disabled on Xbox until Xenos render targets are implemented. The Cocos integration and game sources are still separate object-level compile targets; the uploaded XEX is still the separate probe, not the game.
 
 It uses no Happy Wheels assets and does not redistribute any proprietary game
 content. The Box2D check is a small runtime smoke test, not the project's
@@ -95,13 +95,13 @@ that Xenia is not a substitute for testing on the console.
 The current bootstrap is intentionally not described as a playable port. The Cocos/Xenos work added since the bootstrap is not yet a complete runtime: selected source files are compiled as object-level probes, but the complete Cocos engine and OpenWheels executable are not yet linked into the Xbox title. At
 minimum, the following engineering work remains:
 
-| Cocos2d-x build | Cross-compile cocos2d-x 3.17.2 and its required dependencies for PowerPC/xsdk; replace incompatible prebuilt libraries | Not started; only selected patched Cocos translation units are compile-checked |
+| Cocos2d-x build | Cross-compile and link cocos2d-x 3.17.2 and its required dependencies for PowerPC/xsdk; replace incompatible prebuilt libraries | Selected patched Cocos translation units are compile-checked; the complete engine library is not built or linked |
 | Cocos platform layer | Implement the platform application, file utilities, writable paths, system services and lifecycle required by Cocos | XSDK `GLView` and XAM-backed storage/FileUtils adapters added; full engine platform build and lifecycle testing remain |
 | Renderer | Implement a Cocos renderer backed by xsdk's Xenos GPU API; support sprites, batching, geometry, blending, textures and render targets | Initial triangle batching, common blend factors, basic RGBA textures, scissor mapping and `FFDrawNode` triangle/line/point geometry added; render targets, arbitrary GL custom commands, compressed textures and hardware validation remain |
 | Shaders | Inventory the game's GLSL, compile with xost and rewrite unsupported shader constructs | Two simple Xenos shader pairs compile into the probe; game shader inventory/conversion remains |
-| Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | XAM provider source added for all four ports and compiled; game input/menu integration and hardware test remain |
+| Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | XAM provider plus shared PadInput, tilt, haptics, menu-focus and binding sources are in the Xbox compile targets; pointer/touch adaptation and end-to-end runtime testing remain |
 | Audio | Adapt Cocos AudioEngine to a supported Xbox audio implementation; verify OGG decoding and concurrent effects | FAudio-Xenon/SDL3-Xenon static build added; AudioEngine adapter added for Ogg Vorbis multi-voice playback. Runtime and audio-mix validation remain |
-| Storage | Implement Cocos FileUtils/UserDefault equivalents with Xbox paths and XAM save packages | Save package mount/flush adapter and FileUtils delegate added; AppDelegate startup uses them under the Xbox define; runtime/package validation remains |
+| Storage | Implement Cocos FileUtils/UserDefault equivalents with Xbox paths and XAM save packages | XAM save adapter and FileUtils delegate are compiled separately; AppDelegate mounts the package and installs the delegate before accessing UserDefault. Runtime/package validation remains |
 | Physics | Build and link the modified Box2D sources; run the Xbox probe's fixed-step gravity/contact smoke test; then run the full campaign parity suite | Box2D PowerPC build succeeded in the earlier verified probe; current game still requires full engine link and parity testing |
 | Assets and content | Define a user-supplied asset staging layout and load the required game data without committing proprietary assets | `game:/assets/` resource root selected; package staging and actual game asset loading remain |
 | Full game validation | Run campaign levels, editor features and supported online flows on actual hardware | Not started |
@@ -109,9 +109,9 @@ minimum, the following engineering work remains:
 
 The Xbox audio backend lives in `src/platform/xbox360/XboxAudioEngine.cpp`. It keeps the Cocos AudioEngine-facing API and uses FAudio-Xenon for XAudio2-style voices, with SDL3-Xenon feeding XSDK audio output. Ogg Vorbis tracks are decoded into float PCM, then submitted as independent FAudio source voices; pause/resume, loop changes, seeking, volume and finish callbacks are handled by the adapter. The current decoder accepts mono/stereo Ogg Vorbis. MP3 tracks must be converted during staging because the Xenon FAudio build does not provide an MP3 decoder. Run `python3 tools/prepare_xbox_assets.py --source /path/to/your/assets --destination build/xbox360/assets`; the Xbox FileUtils delegate maps an original `.mp3` request to its staged same-stem `.ogg` file. No assets are included in this repository. Hardware audio latency, format compatibility and sustained multi-voice playback still need console validation.
 
-The storage adapter lives at `src/platform/xbox360/XboxSaveStore.cpp`. It mounts an XAM saved-game package using the XSDK `XSDK_XAM_USER_NONE` account, creates `save:/OpenWheels/`, exposes that as the intended Cocos writable directory, and flushes/unmounts on normal shutdown. This code is compiled by the Xbox target and exercised by the diagnostic probe; it is not yet used by Cocos `FileUtils` or `UserDefault`, and the package operation still needs a console run.
+The storage adapter lives at `src/platform/xbox360/XboxSaveStore.cpp`. It mounts an XAM saved-game package using the XSDK `XSDK_XAM_USER_NONE` account, creates `save:/OpenWheels/`, exposes that as the Cocos writable directory, and flushes/unmounts on normal shutdown. `AppDelegate` calls the mount routine and installs the Xbox `FileUtils` delegate before reading `UserDefault`. The adapter and startup path still need end-to-end console validation.
 
-The controller provider lives at `src/platform/xbox360/XboxGamepad.cpp` and implements the same `openwheels::pad::installPlatformProvider()` contract as the existing desktop and Android providers. It maps all four XAM controller ports, analog sticks, triggers, face/shoulder buttons, D-pad, Guide, Back/Start and rumble. The bootstrap CMake project compiles this provider together with the shared `src/input/Gamepad.cpp` state core as an object-only target; successful cross-compilation is pending CI, and the provider is not running in-game until the Cocos application and platform lifecycle are integrated.
+The controller provider lives at `src/platform/xbox360/XboxGamepad.cpp` and implements the same `openwheels::pad::installPlatformProvider()` contract as the existing desktop and Android providers. It maps all four XAM controller ports, analog sticks, triggers, face/shoulder buttons, D-pad, Guide, Back/Start and rumble. `AppDelegate` invokes `openwheels::pad::install()`, which connects this provider to the shared gamepad and per-frame gameplay input code. Those sources are now included in the Xbox object compile target, but they are not yet linked into the game executable or verified on hardware.
 
 The standalone project is kept separate from the root CMake build so that
 Windows, Linux, macOS, Android and iOS configurations are not affected by
