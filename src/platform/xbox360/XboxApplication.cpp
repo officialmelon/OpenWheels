@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "base/CCDirector.h"
+#include "platform/CCGLView.h"
 #include "platform/CCFileUtils.h"
 
 NS_CC_BEGIN
