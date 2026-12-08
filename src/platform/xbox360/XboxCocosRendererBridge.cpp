@@ -38,8 +38,22 @@ bool drawTriangles(
                 static_cast<float>(vertices[i].a) / 255.0f
             };
         }
+
         renderer::setMvp(projectionMatrix);
-        return renderer::drawSolidTriangles(solid.data(), vertexCount);
+        constexpr uint32_t kMaxIndicesPerDraw = 65532;
+        uint32_t firstIndex = 0;
+        while (firstIndex < indexCount) {
+            const uint32_t remaining = indexCount - firstIndex;
+            const uint32_t count = remaining > kMaxIndicesPerDraw
+                ? kMaxIndicesPerDraw
+                : remaining;
+            if (!renderer::drawIndexedSolidTriangles(
+                    solid.data(), vertexCount, indices + firstIndex, count)) {
+                return false;
+            }
+            firstIndex += count;
+        }
+        return true;
     }
 
     // Cocos' standard V3F_C4B_T2F layout is converted to float colour channels
