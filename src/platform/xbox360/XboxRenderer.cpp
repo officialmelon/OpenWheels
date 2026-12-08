@@ -140,7 +140,9 @@ bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor)
     if (!g_initialized)
         return false;
 
-    const uint32_t alphaSource = source == XSDK_BLEND_SRC_ALPHA_SATURATE ? XSDK_BLEND_ONE : source;
+    const uint32_t alphaSource = source == static_cast<uint32_t>(XSDK_BLEND_SRC_ALPHA_SATURATE)
+        ? static_cast<uint32_t>(XSDK_BLEND_ONE)
+        : source;
     const XsdkBlend blend = {
         source,
         destination,
