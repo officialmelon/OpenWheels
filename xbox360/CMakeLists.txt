@@ -67,6 +67,37 @@ target_compile_options(OpenWheelsXboxStorage PRIVATE
     -fno-fast-math
 )
 
+# Compile the patched Cocos command renderer and Texture2D implementation as
+# object files. The actual Xenos application/device layer and full Cocos link
+# are separate follow-up work; this target catches API/layout drift immediately.
+set(OW_COCOS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x")
+if(EXISTS "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp")
+    add_library(OpenWheelsXboxCocosRenderer OBJECT
+        "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp"
+        "${OW_COCOS_ROOT}/cocos/renderer/CCTexture2D.cpp"
+    )
+    target_include_directories(OpenWheelsXboxCocosRenderer PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/../src"
+        "${OW_COCOS_ROOT}"
+        "${OW_COCOS_ROOT}/cocos"
+        "${OW_COCOS_ROOT}/cocos/platform"
+        "${OW_COCOS_ROOT}/cocos/platform/linux"
+        "${OW_COCOS_ROOT}/cocos/base"
+        "${OW_COCOS_ROOT}/cocos/audio/include"
+        "${OW_COCOS_ROOT}/extensions"
+        "${OW_COCOS_ROOT}/external"
+    )
+    target_compile_definitions(OpenWheelsXboxCocosRenderer PRIVATE
+        LINUX=1
+        OW_XBOX360=1
+    )
+    target_compile_options(OpenWheelsXboxCocosRenderer PRIVATE
+        -ffp-contract=off
+        -fno-fast-math
+        -Wno-deprecated-declarations
+    )
+endif()
+
 # The Cocos FileUtils adapter is intentionally not compiled under Cocos' Linux
 # platform macro: that macro pulls in the Linux OpenGL/GLEW header, which is not
 # an Xbox platform implementation. Enable this only from a future Cocos/Xenos
