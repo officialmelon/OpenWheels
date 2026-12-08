@@ -11,7 +11,7 @@ The bootstrap exercises several real parts of the Xbox target:
 - a fixed-step Box2D gravity/contact smoke test;
 - Xenos GPU initialization and 720p presentation;
 - a GLSL vertex/fragment pair compiled through XSDK's `glslang-xenon` + xost shader pipeline;
-- a reusable Xenos solid-triangle renderer module (up to 8,192 vertices per batch) exercised by a coloured 2D quad in the probe; its shared upload buffer is fence-protected;
+- a reusable Xenos 2D renderer module for solid or textured triangle-list batches (up to 8,192 vertices), with a fence-protected upload buffer, tiled RGBA8 texture uploads, UV sampling and alpha blending; the probe draws a procedural checker sprite;
 - text rendering through `xsdk_text_*`;
 - controller polling through `XamInputGetState`;
 - controller vibration through `XamInputSetState`;
@@ -94,7 +94,7 @@ minimum, the following engineering work remains:
 | --- | --- | --- |
 | Cocos2d-x build | Cross-compile cocos2d-x 3.17.2 and its required dependencies for PowerPC/xsdk; replace incompatible prebuilt libraries | Not started |
 | Cocos platform layer | Implement the platform application, file utilities, writable paths, system services and lifecycle required by Cocos | Not started |
-| Renderer | Implement the Cocos renderer backed by xsdk's Xenos GPU API; support sprites, batching, geometry, blending, textures and render targets | Reusable untextured triangle-list module with fence-protected vertex uploads and a GLSL shader pair; texture sampling, Cocos command integration and render-target mapping remain outstanding |
+| Renderer | Implement the Cocos renderer backed by xsdk's Xenos GPU API; support sprites, batching, geometry, blending, textures and render targets | Reusable solid/textured triangle-list module, tiled RGBA8 texture uploads, UV shader and alpha blending; Cocos command integration, transform uniforms, scissor and render-target mapping remain outstanding |
 | Shaders | Inventory the game's GLSL, compile with xost and rewrite unsupported shader constructs | Probe shaders compile through glslang-xenon + xost; game shader inventory and compatibility work not started |
 | Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | XAM provider source added and included in the cross-build; compile verification pending, not linked into the Cocos runtime or tested on hardware |
 | Audio | Adapt Cocos AudioEngine to a supported Xbox audio implementation (for example, FAudio-xenon); verify OGG decoding and concurrent effects | Not started |
