@@ -193,6 +193,7 @@ list(FILTER OW_XBOX_GAME_INCLUDE_DIRS INCLUDE REGEX "/src/(game|editor)/[^/]+$")
 add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/game_main.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/app/AppDelegate.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/input/PadInput.cpp"
     "${OW_COCOS_ROOT}/cocos/audio/AudioEngine.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/render/FFDrawNode.cpp"
