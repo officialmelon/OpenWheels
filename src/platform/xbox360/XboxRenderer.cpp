@@ -249,12 +249,16 @@ bool initialize()
         return false;
     }
 
-    g_vertices = xsdk_gpu_alloc(kVertexBufferBytes);
-    g_indices = xsdk_gpu_alloc(kIndexBufferBytes);
-    if (!g_vertices || !g_indices) {
-        xsdk_log_write("OpenWheels: Xenos renderer buffer allocation failed");
-        freeResources();
-        return false;
+    g_currentDrawBuffer = kDrawBufferCount - 1;
+    g_drawBufferAcquired = false;
+    for (uint32_t i = 0; i < kDrawBufferCount; ++i) {
+        g_vertexBuffers[i] = xsdk_gpu_alloc(kVertexBufferBytes);
+        g_indexBuffers[i] = xsdk_gpu_alloc(kIndexBufferBytes);
+        if (!g_vertexBuffers[i] || !g_indexBuffers[i]) {
+            xsdk_log_write("OpenWheels: Xenos renderer ring buffer allocation failed at slot %u", i);
+            freeResources();
+            return false;
+        }
     }
 
     const XsdkBlend blend = {
@@ -342,7 +346,7 @@ void destroyTexture(TextureId texture)
 {
     if (texture == kInvalidTexture || texture > kTextureSlots) return;
     TextureRecord& record = g_textures[texture - 1];
-    if (!record.used || !waitForLastDraw()) return;
+    if (!record.used || !waitForAllDraws()) return;
     xsdk_texture_free(&record.texture);
     std::memset(&record, 0, sizeof(record));
 }
@@ -364,7 +368,7 @@ bool updateTextureRGBA(
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used || offsetX > record.texture.width || offsetY > record.texture.height ||
         width > record.texture.width - offsetX || height > record.texture.height - offsetY ||
-        rowBytes < width * 4u || !waitForLastDraw()) {
+        rowBytes < width * 4u || !waitForAllDraws()) {
         return false;
     }
 
@@ -390,16 +394,20 @@ bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount)
 {
     if (!g_initialized || !vertices || vertexCount == 0 || vertexCount % 3 != 0 || vertexCount > kMaxVertices)
         return false;
+    if (!acquireDrawBuffer()) return false;
     const uint32_t byteCount = vertexCount * sizeof(SolidVertex);
-    if (!uploadVertices(vertices, byteCount)) return false;
+    if (!uploadVertices(vertices, byteCount)) {
+        g_drawBufferAcquired = false;
+        return false;
+    }
     xsdk_gpu_set_shaders(&g_solidVertexShader, &g_solidPixelShader);
     xsdk_built_shader_set_literals(&ow_quad_vert);
     xsdk_built_shader_set_literals(&ow_quad_frag);
     xsdk_gpu_set_vertex_constants(OW_QUAD_VERT_PUSH, g_mvp, OW_QUAD_VERT_PUSH_REGISTERS);
     xsdk_gpu_set_blend(&g_alphaBlend);
-    xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), byteCount);
+    xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), byteCount);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, vertexCount);
-    g_lastFence = xsdk_gpu_fence();
+    retireDrawBuffer();
     return true;
 }
 
@@ -419,22 +427,25 @@ bool drawIndexedSolidTriangles(
             return false;
     }
 
+    if (!acquireDrawBuffer()) return false;
     const uint32_t vertexBytes = vertexCount * sizeof(SolidVertex);
-    if (!uploadVertices(vertices, vertexBytes) || !uploadIndices(indices, indexCount))
+    if (!uploadVertices(vertices, vertexBytes) || !uploadIndices(indices, indexCount)) {
+        g_drawBufferAcquired = false;
         return false;
+    }
 
     xsdk_gpu_set_shaders(&g_solidVertexShader, &g_solidPixelShader);
     xsdk_built_shader_set_literals(&ow_quad_vert);
     xsdk_built_shader_set_literals(&ow_quad_frag);
     xsdk_gpu_set_vertex_constants(OW_QUAD_VERT_PUSH, g_mvp, OW_QUAD_VERT_PUSH_REGISTERS);
     xsdk_gpu_set_blend(&g_alphaBlend);
-    xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), vertexBytes);
+    xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), vertexBytes);
     xsdk_gpu_draw_indexed(
         XSDK_PRIMITIVE_TRIANGLE_LIST,
-        xsdk_gpu_address(g_indices),
+        xsdk_gpu_address(currentIndexBuffer()),
         indexCount,
         false);
-    g_lastFence = xsdk_gpu_fence();
+    retireDrawBuffer();
     return true;
 }
 
@@ -446,17 +457,21 @@ bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, ui
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used) return false;
 
+    if (!acquireDrawBuffer()) return false;
     const uint32_t byteCount = vertexCount * sizeof(TexturedVertex);
-    if (!uploadVertices(vertices, byteCount)) return false;
+    if (!uploadVertices(vertices, byteCount)) {
+        g_drawBufferAcquired = false;
+        return false;
+    }
     xsdk_gpu_set_shaders(&g_texturedVertexShader, &g_texturedPixelShader);
     xsdk_built_shader_set_literals(&ow_textured_vert);
     xsdk_built_shader_set_literals(&ow_textured_frag);
     xsdk_gpu_set_vertex_constants(OW_TEXTURED_VERT_PUSH, g_mvp, OW_TEXTURED_VERT_PUSH_REGISTERS);
     xsdk_gpu_set_texture(0, &record.texture, &record.sampler);
     xsdk_gpu_set_blend(&g_alphaBlend);
-    xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), byteCount);
+    xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), byteCount);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, vertexCount);
-    g_lastFence = xsdk_gpu_fence();
+    retireDrawBuffer();
     return true;
 }
 
@@ -483,13 +498,13 @@ bool drawIndexedTexturedTriangles(
             return false;
     }
 
+    if (!acquireDrawBuffer()) return false;
     const uint32_t vertexBytes = vertexCount * sizeof(TexturedVertex);
-    if (!uploadVertices(vertices, vertexBytes))
+    if (!uploadVertices(vertices, vertexBytes) || !uploadIndices(indices, indexCount)) {
+        g_drawBufferAcquired = false;
         return false;
-
-    if (!uploadIndices(indices, indexCount))
-        return false;
-    const uint32_t indexAddress = xsdk_gpu_address(g_indices);
+    }
+    const uint32_t indexAddress = xsdk_gpu_address(currentIndexBuffer());
 
     xsdk_gpu_set_shaders(&g_texturedVertexShader, &g_texturedPixelShader);
     xsdk_built_shader_set_literals(&ow_textured_vert);
@@ -497,16 +512,16 @@ bool drawIndexedTexturedTriangles(
     xsdk_gpu_set_vertex_constants(OW_TEXTURED_VERT_PUSH, g_mvp, OW_TEXTURED_VERT_PUSH_REGISTERS);
     xsdk_gpu_set_texture(0, &record.texture, &record.sampler);
     xsdk_gpu_set_blend(&g_alphaBlend);
-    xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), vertexBytes);
+    xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), vertexBytes);
     xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, indexAddress, indexCount, false);
 
-    g_lastFence = xsdk_gpu_fence();
+    retireDrawBuffer();
     return true;
 }
 
 void shutdown()
 {
-    if (!waitForLastDraw()) return;
+    if (!waitForAllDraws()) return;
     freeResources();
 }
 
