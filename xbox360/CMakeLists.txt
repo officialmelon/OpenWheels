@@ -138,6 +138,7 @@ if(EXISTS "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp")
         "${OW_COCOS_ROOT}/cocos/audio/include"
         "${OW_COCOS_ROOT}/extensions"
         "${OW_COCOS_ROOT}/external"
+        "/usr/include/freetype2"
     )
     target_compile_definitions(OpenWheelsXboxCocosRenderer PRIVATE
         LINUX=1
