@@ -8,11 +8,17 @@ on:
       - "src/input/Gamepad.h"
       - "src/input/Tilt.h"
       - "src/platform/xbox360/**"
+      - "thirdparty/box2d/**"
       - "docs/XBOX360.md"
       - ".github/workflows/xbox360-bootstrap.yml"
   pull_request:
     paths:
       - "xbox360/**"
+      - "src/input/Gamepad.cpp"
+      - "src/input/Gamepad.h"
+      - "src/input/Tilt.h"
+      - "src/platform/xbox360/**"
+      - "thirdparty/box2d/**"
       - "docs/XBOX360.md"
       - ".github/workflows/xbox360-bootstrap.yml"
   workflow_dispatch:
