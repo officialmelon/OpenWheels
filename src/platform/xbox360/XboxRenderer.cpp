@@ -30,6 +30,12 @@ XsdkBlendState g_alphaBlend = {};
 volatile uint32_t* g_vertices = nullptr;
 uint32_t g_lastFence = 0;
 bool g_initialized = false;
+float g_mvp[16] = {
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1
+};
 uint32_t g_staging[kVertexBufferBytes / sizeof(uint32_t)] = {};
 TextureRecord g_textures[kTextureSlots] = {};
 
@@ -121,6 +127,12 @@ bool initialize()
     return true;
 }
 
+void setMvp(const float matrix[16])
+{
+    if (matrix != nullptr)
+        std::memcpy(g_mvp, matrix, sizeof(g_mvp));
+}
+
 TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes)
 {
     if (!g_initialized || !rgba || width == 0 || height == 0 || rowBytes < width * 4u)
@@ -171,6 +183,7 @@ bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount)
     xsdk_gpu_set_shaders(&g_solidVertexShader, &g_solidPixelShader);
     xsdk_built_shader_set_literals(&ow_quad_vert);
     xsdk_built_shader_set_literals(&ow_quad_frag);
+    xsdk_gpu_set_vertex_constants(OW_QUAD_VERT_PUSH, g_mvp, OW_QUAD_VERT_PUSH_REGISTERS);
     xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), byteCount);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, vertexCount);
     g_lastFence = xsdk_gpu_fence();
@@ -190,6 +203,7 @@ bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, ui
     xsdk_gpu_set_shaders(&g_texturedVertexShader, &g_texturedPixelShader);
     xsdk_built_shader_set_literals(&ow_textured_vert);
     xsdk_built_shader_set_literals(&ow_textured_frag);
+    xsdk_gpu_set_vertex_constants(OW_TEXTURED_VERT_PUSH, g_mvp, OW_TEXTURED_VERT_PUSH_REGISTERS);
     xsdk_gpu_set_texture(0, &record.texture, &record.sampler);
     xsdk_gpu_set_blend(&g_alphaBlend);
     xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), byteCount);
