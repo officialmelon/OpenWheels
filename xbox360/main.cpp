@@ -347,6 +347,7 @@ int main()
         xsdk_log_write(
             "OpenWheelsXboxProbe: xsdk_present_open failed: 0x%08X",
             static_cast<unsigned>(status));
+        closeQuadRenderer();
         (void)xsdk_gpu_close();
         return 1;
     }
@@ -357,6 +358,7 @@ int main()
             "OpenWheelsXboxProbe: xsdk_text_open failed: 0x%08X",
             static_cast<unsigned>(status));
         xsdk_present_close();
+        closeQuadRenderer();
         (void)xsdk_gpu_close();
         return 1;
     }
