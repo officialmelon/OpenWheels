@@ -5,7 +5,7 @@
 #include "xsdk/log.h"
 #include "xsdk/shader.h"
 #include "xsdk/texture.h"
-#include "OpenWheelsXboxProbe_shaders.h"
+#include "OpenWheelsXboxRenderer_shaders.h"
 
 namespace openwheels { namespace xbox360 { namespace renderer {
 namespace {
