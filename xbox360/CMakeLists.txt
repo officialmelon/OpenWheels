@@ -37,10 +37,22 @@ target_compile_options(OpenWheelsBox2D PRIVATE
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/input/Gamepad.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGLView.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxCocosRendererBridge.cpp"
 )
 target_include_directories(OpenWheelsXboxPlatformAdapters PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform/linux"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/base"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/external"
+)
+target_compile_definitions(OpenWheelsXboxPlatformAdapters PRIVATE
+    LINUX=1
+    OW_XBOX360=1
+    OW_PLATFORM_XBOX360=1
 )
 target_compile_options(OpenWheelsXboxPlatformAdapters PRIVATE
     -Wall
