@@ -290,7 +290,7 @@ bool setTextureFiltering(TextureId texture, bool linear)
     if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots)
         return false;
     TextureRecord& record = g_textures[texture - 1];
-    if (!record.used)
+    if (!record.used || !waitForAllDraws())
         return false;
 
     const XsdkSampler sampler = {
@@ -312,7 +312,9 @@ bool setTextureFiltering(TextureId texture, bool linear)
 
 TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes)
 {
-    if (!g_initialized || !rgba || width == 0 || height == 0 || rowBytes < width * 4u)
+    if (!g_initialized || !rgba || width == 0 || height == 0 ||
+        width > XSDK_TEXTURE_MAX_SIZE || height > XSDK_TEXTURE_MAX_SIZE ||
+        width > (UINT32_MAX / 4u) || rowBytes < width * 4u)
         return kInvalidTexture;
 
     uint32_t slot = kTextureSlots;
@@ -361,7 +363,8 @@ bool updateTextureRGBA(
     uint32_t rowBytes)
 {
     if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots ||
-        rgba == nullptr || width == 0 || height == 0) {
+        rgba == nullptr || width == 0 || height == 0 ||
+        width > (UINT32_MAX / 4u)) {
         return false;
     }
 
