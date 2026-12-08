@@ -149,6 +149,12 @@ void drawFiltered(ColorFilter filter)
 
 void installColorFilter()
 {
+#if defined(OW_XBOX360)
+    // The filter copies the completed framebuffer into an OpenGL texture and
+    // runs a GLSL post-process. Xenos render-target sampling is not available
+    // in the current renderer yet, so leave the optional post-process off.
+    return;
+#else
     static bool installed = false;
     if (installed) return;
     installed = true;
@@ -156,6 +162,7 @@ void installColorFilter()
         const ColorFilter filter = colorFilter();
         if (filter != ColorFilter::Off) drawFiltered(filter);
     });
+#endif
 }
 
 }  // namespace qol
