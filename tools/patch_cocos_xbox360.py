@@ -528,14 +528,15 @@ def patch_audio_engine(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        "#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n#include \\"audio/linux/AudioEngine-linux.h\\"",
-        "#if defined(OW_XBOX360)\\n"
-        "#include \\"platform/xbox360/XboxAudioEngine.h\\"\\n"
-        "#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n"
-        "#include \\"audio/linux/AudioEngine-linux.h\\"",
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n#include "audio/linux/AudioEngine-linux.h"',
+        '#elif defined(OW_XBOX360)\\n'
+        '#include "platform/xbox360/XboxAudioEngine.h"\\n'
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n'
+        '#include "audio/linux/AudioEngine-linux.h"',
         "Cocos AudioEngine XSDK backend",
     )
     path.write_text(source, encoding="utf-8")
+
 
 def patch_glview(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
