@@ -21,6 +21,8 @@ struct Vertex
     float v;
 };
 
+static_assert(sizeof(Vertex) == 24, "Cocos V3F_C4B_T2F vertex must be 24 bytes");
+
 // Bridges a Cocos V3F_C4B_T2F vertex buffer and 16-bit index buffer to Xenos.
 // Positions must already have the command's model-view transform applied;
 // projectionMatrix is Cocos' column-major projection matrix.
