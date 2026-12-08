@@ -30,10 +30,16 @@ struct TextureRecord { bool used; XsdkTexture texture; XsdkSamplerState sampler;
 XsdkShader g_solidVertexShader = {}, g_solidPixelShader = {};
 XsdkShader g_texturedVertexShader = {}, g_texturedPixelShader = {};
 XsdkBlendState g_alphaBlend = {};
-volatile uint32_t* g_vertices = nullptr;
-volatile uint32_t* g_indices = nullptr;
+// Each submitted batch owns one buffer slot until its GPU fence signals. The
+// ring lets the CPU fill the next batch without overwriting vertices/indices
+// still consumed asynchronously by Xenos.
+constexpr uint32_t kDrawBufferCount = 3;
+volatile uint32_t* g_vertexBuffers[kDrawBufferCount] = {};
+volatile uint32_t* g_indexBuffers[kDrawBufferCount] = {};
+uint32_t g_drawFences[kDrawBufferCount] = {};
+uint32_t g_currentDrawBuffer = kDrawBufferCount - 1;
 uint32_t g_indexStaging[kIndexBufferBytes / sizeof(uint32_t)] = {};
-uint32_t g_lastFence = 0;
+bool g_drawBufferAcquired = false;
 bool g_initialized = false;
 float g_mvp[16] = {
     1, 0, 0, 0,
@@ -44,55 +50,109 @@ float g_mvp[16] = {
 uint32_t g_staging[kVertexBufferBytes / sizeof(uint32_t)] = {};
 TextureRecord g_textures[kTextureSlots] = {};
 
-bool waitForLastDraw()
+bool waitForFence(uint32_t& fence)
 {
-    if (g_lastFence == 0) return true;
-    const NTSTATUS status = xsdk_gpu_wait(g_lastFence, kWaitTimeoutMilliseconds);
+    if (fence == 0)
+        return true;
+    const NTSTATUS status = xsdk_gpu_wait(fence, kWaitTimeoutMilliseconds);
     if (!NT_SUCCESS(status)) {
         xsdk_log_write("OpenWheels: Xenos renderer fence wait failed: 0x%08X", static_cast<unsigned>(status));
         return false;
     }
-    g_lastFence = 0;
+    fence = 0;
     return true;
+}
+
+bool waitForAllDraws()
+{
+    for (uint32_t i = 0; i < kDrawBufferCount; ++i) {
+        if (!waitForFence(g_drawFences[i]))
+            return false;
+    }
+    g_drawBufferAcquired = false;
+    return true;
+}
+
+bool acquireDrawBuffer()
+{
+    const uint32_t next = (g_currentDrawBuffer + 1) % kDrawBufferCount;
+    if (!waitForFence(g_drawFences[next]))
+        return false;
+    g_currentDrawBuffer = next;
+    g_drawBufferAcquired = true;
+    return true;
+}
+
+void retireDrawBuffer()
+{
+    if (!g_drawBufferAcquired)
+        return;
+    g_drawFences[g_currentDrawBuffer] = xsdk_gpu_fence();
+    g_drawBufferAcquired = false;
+}
+
+volatile uint32_t* currentVertexBuffer()
+{
+    return g_vertexBuffers[g_currentDrawBuffer];
+}
+
+volatile uint32_t* currentIndexBuffer()
+{
+    return g_indexBuffers[g_currentDrawBuffer];
 }
 
 void freeResources()
 {
+    // Do not release GPU memory while any submitted draw can still read it.
+    if (!waitForAllDraws())
+        return;
+
     for (uint32_t i = 0; i < kTextureSlots; ++i) {
         if (g_textures[i].used) {
             xsdk_texture_free(&g_textures[i].texture);
             std::memset(&g_textures[i], 0, sizeof(g_textures[i]));
         }
     }
-    if (g_vertices) {
-        xsdk_gpu_free(g_vertices);
-        g_vertices = nullptr;
-    }
-    if (g_indices) {
-        xsdk_gpu_free(g_indices);
-        g_indices = nullptr;
+    for (uint32_t i = 0; i < kDrawBufferCount; ++i) {
+        if (g_vertexBuffers[i]) {
+            xsdk_gpu_free(g_vertexBuffers[i]);
+            g_vertexBuffers[i] = nullptr;
+        }
+        if (g_indexBuffers[i]) {
+            xsdk_gpu_free(g_indexBuffers[i]);
+            g_indexBuffers[i] = nullptr;
+        }
+        g_drawFences[i] = 0;
     }
     xsdk_shader_free(&g_texturedPixelShader);
     xsdk_shader_free(&g_texturedVertexShader);
     xsdk_shader_free(&g_solidPixelShader);
     xsdk_shader_free(&g_solidVertexShader);
-    g_lastFence = 0;
+    g_drawBufferAcquired = false;
+    g_currentDrawBuffer = kDrawBufferCount - 1;
     g_initialized = false;
 }
 
 bool uploadVertices(const void* vertices, uint32_t byteCount)
 {
-    if (!waitForLastDraw()) return false;
+    if (!g_drawBufferAcquired || !currentVertexBuffer() ||
+        vertices == nullptr || byteCount == 0 || byteCount > kVertexBufferBytes ||
+        (byteCount % sizeof(uint32_t)) != 0)
+        return false;
+
     std::memcpy(g_staging, vertices, byteCount);
     const uint32_t words = byteCount / sizeof(uint32_t);
-    for (uint32_t i = 0; i < words; ++i) g_vertices[i] = g_staging[i];
-    xsdk_gpu_invalidate(xsdk_gpu_address(g_vertices), byteCount);
+    volatile uint32_t* target = currentVertexBuffer();
+    for (uint32_t i = 0; i < words; ++i)
+        target[i] = g_staging[i];
+    xsdk_gpu_invalidate(xsdk_gpu_address(target), byteCount);
     return true;
 }
 
 bool uploadIndices(const uint16_t* indices, uint32_t indexCount)
 {
-    if (indices == nullptr || indexCount == 0 || indexCount > kMaxIndices)
+    if (!g_drawBufferAcquired || !currentIndexBuffer() ||
+        indices == nullptr || indexCount == 0 || indexCount > kMaxIndices)
         return false;
 
     const uint32_t indexBytes = indexCount * sizeof(uint16_t);
@@ -103,9 +163,10 @@ bool uploadIndices(const uint16_t* indices, uint32_t indexCount)
     std::memset(g_indexStaging, 0, alignedIndexBytes);
     std::memcpy(g_indexStaging, indices, indexBytes);
     const uint32_t indexWords = alignedIndexBytes / sizeof(uint32_t);
+    volatile uint32_t* target = currentIndexBuffer();
     for (uint32_t i = 0; i < indexWords; ++i)
-        g_indices[i] = g_indexStaging[i];
-    xsdk_gpu_invalidate(xsdk_gpu_address(g_indices), alignedIndexBytes);
+        target[i] = g_indexStaging[i];
+    xsdk_gpu_invalidate(xsdk_gpu_address(target), alignedIndexBytes);
     return true;
 }
 
