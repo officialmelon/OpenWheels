@@ -246,11 +246,15 @@ int main()
         xsdk_log_write(
             "OpenWheelsXboxProbe: xsdk_gpu_open failed: 0x%08X",
             static_cast<unsigned>(status));
+        if (storageMounted)
+            (void)openwheels::xbox360::storage::unmount();
         return 1;
     }
 
     if (!openwheels::xbox360::renderer::initialize()) {
         (void)xsdk_gpu_close();
+        if (storageMounted)
+            (void)openwheels::xbox360::storage::unmount();
         return 1;
     }
 
@@ -277,7 +281,7 @@ int main()
             "OpenWheelsXboxProbe: xsdk_text_open failed: 0x%08X",
             static_cast<unsigned>(status));
         xsdk_present_close();
-        closeQuadRenderer();
+        openwheels::xbox360::renderer::shutdown();
         (void)xsdk_gpu_close();
         return 1;
     }
@@ -300,7 +304,7 @@ int main()
 
     xsdk_text_close();
     xsdk_present_close();
-    closeQuadRenderer();
+    openwheels::xbox360::renderer::shutdown();
 
     status = xsdk_gpu_close();
     if (!NT_SUCCESS(status)) {
