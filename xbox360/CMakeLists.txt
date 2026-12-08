@@ -125,6 +125,7 @@ if(EXISTS "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp")
         "${OW_COCOS_ROOT}/cocos/renderer/CCTexture2D.cpp"
         "${OW_COCOS_ROOT}/cocos/platform/CCGLView.cpp"
         "${OW_COCOS_ROOT}/cocos/base/CCDirector.cpp"
+        "${OW_COCOS_ROOT}/cocos/base/CCConfiguration.cpp"
     )
     target_include_directories(OpenWheelsXboxCocosRenderer PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/../src"
