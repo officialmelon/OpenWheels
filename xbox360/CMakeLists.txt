@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 # This is deliberately a standalone xsdk target. The desktop/iOS/Android
 # Cocos2d-x build in the repository root is not an Xbox build and must not
 # inherit this PowerPC toolchain.
-project(OpenWheelsXboxProbe CXX)
+project(OpenWheelsXboxProbe C CXX)
 
 if(NOT XSDK)
     message(FATAL_ERROR
@@ -13,6 +13,42 @@ endif()
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+# XSDK's SDL audio driver feeds the console output. FAudio supplies the
+# XAudio2-compatible mixer used by the Cocos AudioEngine adapter.
+set(OW_SDL_XENON_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/SDL-xenon")
+set(OW_FAUDIO_XENON_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon")
+if(EXISTS "${OW_SDL_XENON_ROOT}/CMakeLists.txt" AND
+   EXISTS "${OW_FAUDIO_XENON_ROOT}/CMakeLists.txt")
+    set(SDL_SHARED OFF CACHE BOOL "Build SDL3 statically" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "Build SDL3 statically" FORCE)
+    set(SDL_INSTALL OFF CACHE BOOL "Do not install SDL3 in this build" FORCE)
+    set(SDL_AUDIO ON CACHE BOOL "Enable SDL audio" FORCE)
+    set(SDL_VIDEO OFF CACHE BOOL "Disable unused SDL video subsystem" FORCE)
+    set(SDL_GPU OFF CACHE BOOL "Disable unused SDL GPU subsystem" FORCE)
+    set(SDL_RENDER OFF CACHE BOOL "Disable unused SDL render subsystem" FORCE)
+    set(SDL_JOYSTICK OFF CACHE BOOL "XAM owns controller input" FORCE)
+    set(SDL_HAPTIC OFF CACHE BOOL "XAM owns controller vibration" FORCE)
+    set(SDL_TESTS OFF CACHE BOOL "Disable SDL tests" FORCE)
+    set(SDL_EXAMPLES OFF CACHE BOOL "Disable SDL examples" FORCE)
+    add_subdirectory("${OW_SDL_XENON_ROOT}" "${CMAKE_BINARY_DIR}/SDL3")
+
+    set(SDL3_INCLUDE_DIRS "${OW_SDL_XENON_ROOT}/include")
+    set(SDL3_LIBRARIES SDL3-static)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build FAudio statically" FORCE)
+    set(BUILD_SDL3 ON CACHE BOOL "Use SDL3 as the FAudio platform backend" FORCE)
+    set(BUILD_TESTS OFF CACHE BOOL "Disable FAudio host tests" FORCE)
+    set(BUILD_UTILS OFF CACHE BOOL "Disable FAudio utilities" FORCE)
+    set(FAUDIO_INSTALL OFF CACHE BOOL "Do not install FAudio in this build" FORCE)
+    set(XNASONG ON CACHE BOOL "Build Ogg Vorbis song decoder" FORCE)
+    add_subdirectory("${OW_FAUDIO_XENON_ROOT}" "${CMAKE_BINARY_DIR}/FAudio")
+else()
+    message(FATAL_ERROR
+        "SDL-xenon and FAudio-xenon checkouts are required; see the Xbox workflow")
+endif()
 
 # Compile the exact modified Box2D source used by OpenWheels. The root build
 # normally adds this library after cocos2d-x and replaces its ext_box2d
@@ -113,6 +149,33 @@ if(EXISTS "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp")
 endif()
 
 
+
+# Compile the FAudio-backed Cocos AudioEngine platform implementation. SDL3
+# and FAudio are linked statically; no desktop FMOD/OpenAL backend is used.
+add_library(OpenWheelsXboxAudio OBJECT
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxAudioEngine.cpp"
+)
+target_include_directories(OpenWheelsXboxAudio PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/base"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/audio/include"
+)
+target_compile_definitions(OpenWheelsXboxAudio PRIVATE
+    LINUX=1
+    OW_XBOX360=1
+    OW_PLATFORM_XBOX360=1
+)
+target_compile_options(OpenWheelsXboxAudio PRIVATE
+    -Wall
+    -Wextra
+    -ffp-contract=off
+    -fno-fast-math
+)
+target_link_libraries(OpenWheelsXboxAudio PRIVATE FAudio-static)
+
 # Compile the application entry, Cocos view, custom DrawNode and Xbox storage
 # adapter against the same 3.17.2 headers. This is still an object-level
 # integration target until the remaining Cocos subsystems and audio backend
@@ -125,6 +188,8 @@ list(FILTER OW_XBOX_GAME_INCLUDE_DIRS INCLUDE REGEX "/src/(game|editor)/[^/]+$")
 add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/game_main.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/app/AppDelegate.cpp"
+    "${OW_COCOS_ROOT}/cocos/audio/AudioEngine.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxAudioEngine.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/render/FFDrawNode.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/qol/BloodCompositor.cpp"
@@ -141,6 +206,8 @@ target_include_directories(OpenWheelsXboxGameCore PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/audio/include"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/extensions"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/external"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/src"
     ${OW_XBOX_GAME_INCLUDE_DIRS}
 )
 target_compile_definitions(OpenWheelsXboxGameCore PRIVATE
@@ -148,6 +215,8 @@ target_compile_definitions(OpenWheelsXboxGameCore PRIVATE
     OW_XBOX360=1
     OW_PLATFORM_XBOX360=1
 )
+target_link_libraries(OpenWheelsXboxGameCore PRIVATE FAudio-static)
+
 target_compile_options(OpenWheelsXboxGameCore PRIVATE
     -ffp-contract=off
     -fno-fast-math
