@@ -87,8 +87,14 @@ RenderTexture* targetFor(Node* layer) {
 }  // namespace
 
 bool BloodCompositor::active() {
+#if defined(OW_XBOX360)
+    // The Xenos 2D renderer does not expose Cocos framebuffer objects yet.
+    // Keep the normal blood sprites, but bypass this optional offscreen blur.
+    return false;
+#else
     const BloodStyle s = bloodStyle();
     return s == BloodStyle::Liquid || s == BloodStyle::Realistic;
+#endif
 }
 
 void BloodCompositor::draw(Node* layer, const std::vector<Node*>& blood, Renderer* renderer, const Mat4& layerTransform,
