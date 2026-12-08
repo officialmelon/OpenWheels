@@ -197,8 +197,6 @@ list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
 list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
     "/src/platform/xbox360/")
 list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
-    "/src/platform/common/IOSBundle\\.cpp$")
-list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
     "/src/platform/debug/WorldDump\\.cpp$")
 
 set(OW_XBOX_GAME_INCLUDE_DIRS
