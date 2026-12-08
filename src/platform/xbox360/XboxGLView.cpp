@@ -1,6 +1,10 @@
 #include "platform/xbox360/XboxGLView.h"
 
+#include <algorithm>
+#include <cmath>
 #include <new>
+
+#include "platform/xbox360/XboxRenderer.h"
 
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
@@ -20,6 +24,8 @@ GLViewXSDK::GLViewXSDK()
     , _frameAddress(0)
     , _frameWidth(1280)
     , _frameHeight(720)
+    , _scissorEnabled(false)
+    , _scissorRect(0.0f, 0.0f, 1280.0f, 720.0f)
 {
 }
 
@@ -92,7 +98,58 @@ void GLViewXSDK::pollEvents()
     // The Xenos target is cleared by resolving the frame at swapBuffers().
     // Scene commands are submitted to this eDRAM target in between.
     xsdk_gpu_set_target(_frameWidth, _frameHeight);
+    openwheels::xbox360::renderer::setScissorRect(0, 0, _frameWidth, _frameHeight);
     _frameReady = true;
+}
+
+void GLViewXSDK::setScissorInPoints(float x, float y, float width, float height)
+{
+    if (width <= 0.0f || height <= 0.0f) {
+        _scissorEnabled = false;
+        _scissorRect = Rect(0.0f, 0.0f,
+            static_cast<float>(_frameWidth), static_cast<float>(_frameHeight));
+        openwheels::xbox360::renderer::setScissorRect(
+            0, 0, _frameWidth, _frameHeight);
+        return;
+    }
+
+    _scissorEnabled = true;
+    _scissorRect = Rect(x, y, width, height);
+
+    const float left = x * _scaleX + _viewPortRect.origin.x;
+    const float bottom = y * _scaleY + _viewPortRect.origin.y;
+    const float pixelWidth = width * _scaleX;
+    const float pixelHeight = height * _scaleY;
+
+    // Cocos rectangles are lower-left based; Xenos scissor coordinates are
+    // top-left based.
+    const int32_t px = static_cast<int32_t>(std::floor(left));
+    const int32_t py = static_cast<int32_t>(
+        std::floor(static_cast<float>(_frameHeight) - bottom - pixelHeight));
+    const int32_t right = static_cast<int32_t>(std::ceil(left + pixelWidth));
+    const int32_t bottomPixel = static_cast<int32_t>(
+        std::ceil(static_cast<float>(_frameHeight) - bottom));
+
+    const int32_t clippedLeft = std::max<int32_t>(0, std::min<int32_t>(px, _frameWidth));
+    const int32_t clippedTop = std::max<int32_t>(0, std::min<int32_t>(py, _frameHeight));
+    const int32_t clippedRight = std::max<int32_t>(clippedLeft, std::min<int32_t>(right, _frameWidth));
+    const int32_t clippedBottom = std::max<int32_t>(clippedTop, std::min<int32_t>(bottomPixel, _frameHeight));
+
+    openwheels::xbox360::renderer::setScissorRect(
+        static_cast<uint32_t>(clippedLeft),
+        static_cast<uint32_t>(clippedTop),
+        static_cast<uint32_t>(clippedRight - clippedLeft),
+        static_cast<uint32_t>(clippedBottom - clippedTop));
+}
+
+bool GLViewXSDK::isScissorEnabled()
+{
+    return _scissorEnabled;
+}
+
+Rect GLViewXSDK::getScissorRect() const
+{
+    return _scissorRect;
 }
 
 void GLViewXSDK::swapBuffers()
