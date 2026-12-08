@@ -7,6 +7,7 @@ typedef uint32_t TextureId;
 constexpr TextureId kInvalidTexture = 0;
 bool initialize();
 bool setTextureFiltering(TextureId texture, bool linear);
+void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height);
 
 // Selects the usual Cocos/OpenGL blend factors for subsequent draws. Returns false for unsupported factors.
 bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor);
