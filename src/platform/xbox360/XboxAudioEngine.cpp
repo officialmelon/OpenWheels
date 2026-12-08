@@ -10,6 +10,13 @@
 #include "platform/CCFileUtils.h"
 #include "platform/CCPlatformMacros.h"
 
+// stb_vorbis defines short internal macros (notably R); include it only in
+// this translation unit and immediately remove its preprocessor namespace.
+#include "stb_vorbis.h"
+#ifdef R
+#undef R
+#endif
+
 USING_NS_CC;
 
 namespace cocos2d {
@@ -108,15 +115,17 @@ std::shared_ptr<AudioEngineImpl::DecodedSound> AudioEngineImpl::loadSound(
         return cached->second;
 
     Data encoded = FileUtils::getInstance()->getDataFromFile(fullPath);
-    if (encoded.isNull() || encoded.getSize() == 0 ||
-        encoded.getSize() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    const ssize_t encodedSize = encoded.getSize();
+    if (encoded.isNull() || encodedSize <= 0 ||
+        static_cast<uint64_t>(encodedSize) >
+            static_cast<uint64_t>(std::numeric_limits<int>::max())) {
         CCLOGERROR("OpenWheels Xbox audio: unable to read %s", fullPath.c_str());
         return nullptr;
     }
 
     int decodeError = 0;
     stb_vorbis* decoder = stb_vorbis_open_memory(
-        encoded.getBytes(), static_cast<int>(encoded.getSize()), &decodeError, nullptr);
+        encoded.getBytes(), static_cast<int>(encodedSize), &decodeError, nullptr);
     if (!decoder) {
         CCLOGERROR(
             "OpenWheels Xbox audio: Ogg Vorbis decode open failed for %s (error %d)",
