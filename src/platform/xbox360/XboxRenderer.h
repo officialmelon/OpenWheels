@@ -14,6 +14,16 @@ bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor);
 void setMvp(const float matrix[16]);
 TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes);
 void destroyTexture(TextureId texture);
+
+// Updates an RGBA subrectangle. The texture is read back, patched and uploaded after the GPU fence.
+bool updateTextureRGBA(
+    TextureId texture,
+    uint32_t offsetX,
+    uint32_t offsetY,
+    uint32_t width,
+    uint32_t height,
+    const uint8_t* rgba,
+    uint32_t rowBytes);
 bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount);
 bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, uint32_t vertexCount);
 
