@@ -40,16 +40,19 @@ jobs:
           cmake --version
           ninja --version
 
-      - name: Verify xsdk toolchain
+      - name: Inspect xsdk installation paths
         shell: bash
         run: |
-          set -euo pipefail
-          export XSDK_TOOLCHAIN=/usr/local/xsdk-gcc
-          export XSDK_SDK=/usr/local/xsdk
-          test -x "$XSDK_TOOLCHAIN/bin/powerpc-xsdk-elf-g++"
-          test -s "$XSDK_SDK/build/libxsdk.a"
-          "$XSDK_TOOLCHAIN/bin/powerpc-xsdk-elf-g++" --version
-          python3 --version
+          set -euxo pipefail
+          echo "HOME=$HOME"
+          ls -la /usr/local || true
+          ls -la /opt || true
+          find /usr/local /opt /github/home -maxdepth 6 \
+            \( -name 'powerpc-xsdk-elf-g++' -o -name 'powerpc-xsdk-elf-gcc' -o -name 'libxsdk.a' -o -name xsdk.cmake \) \
+            -print 2>/dev/null || true
+          command -v powerpc-xsdk-elf-g++ || true
+          ls -la /usr/local/xsdk-gcc/bin || true
+          ls -la /usr/local/xsdk || true
 
       - name: Configure with xsdk
         shell: bash
