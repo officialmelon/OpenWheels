@@ -27,11 +27,14 @@ const uint16_t kDashboardName[] = {
     'O', 'p', 'e', 'n', 'W', 'h', 'e', 'e', 'l', 's', 0
 };
 
-uint32_t waitForXam(uint32_t result)
+uint32_t waitForSave(uint32_t result)
 {
-    if (result != ERROR_IO_PENDING)
-        return result;
-    return xsdk_save_wait(&g_save, kWaitMilliseconds);
+    // XAM may still be working after the first timeout. Keep the XsdkSave
+    // and its overlapped alive until the operation reaches a terminal result.
+    while (result == ERROR_IO_PENDING || result == ERROR_IO_INCOMPLETE) {
+        result = xsdk_save_wait(&g_save, kWaitMilliseconds);
+    }
+    return result;
 }
 
 } // namespace
@@ -48,7 +51,7 @@ bool mount()
         kSaveDrive,
         kSavePackage,
         kDashboardName);
-    result = waitForXam(result);
+    result = waitForSave(result);
     if (result != ERROR_SUCCESS)
     {
         xsdk_log_write(
@@ -89,9 +92,8 @@ bool unmount()
     if (!g_mounted && g_save.drive[0] == '\0')
         return true;
 
-    uint32_t result = xsdk_save_unmount(&g_save);
-    if (result == ERROR_IO_PENDING)
-        result = xsdk_save_wait(&g_save, kWaitMilliseconds);
+    const uint32_t returned = xsdk_save_unmount(&g_save);
+    const uint32_t result = waitForSave(returned);
 
     const uint32_t flushResult = g_save.flush_result;
     g_mounted = false;
