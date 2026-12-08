@@ -215,6 +215,35 @@ target_compile_options(OpenWheelsXboxApp PRIVATE
     -Wno-deprecated-declarations
 )
 
+# Compile the game entry point separately; it will be linked with Cocos and
+# the full game source set once the remaining engine backends are available.
+add_library(OpenWheelsXboxGameEntry OBJECT game_main.cpp)
+target_include_directories(OpenWheelsXboxGameEntry PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/app"
+    "${OW_COCOS_ROOT}"
+    "${OW_COCOS_ROOT}/cocos"
+    "${OW_COCOS_ROOT}/cocos/platform"
+    "${OW_COCOS_ROOT}/cocos/platform/linux"
+    "${OW_COCOS_ROOT}/cocos/base"
+    "${OW_COCOS_ROOT}/cocos/audio/include"
+    "${OW_COCOS_ROOT}/extensions"
+    "${OW_COCOS_ROOT}/external"
+)
+target_compile_definitions(OpenWheelsXboxGameEntry PRIVATE
+    LINUX=1
+    OW_XBOX360=1
+    OW_PLATFORM_XBOX360=1
+)
+target_compile_options(OpenWheelsXboxGameEntry PRIVATE
+    -Wall
+    -Wextra
+    -Werror
+    -ffp-contract=off
+    -fno-fast-math
+    -Wno-deprecated-declarations
+)
+
 # The Cocos FileUtils adapter is intentionally not compiled under Cocos' Linux
 # platform macro: that macro pulls in the Linux OpenGL/GLEW header, which is not
 # an Xbox platform implementation. Enable this only from a future Cocos/Xenos
