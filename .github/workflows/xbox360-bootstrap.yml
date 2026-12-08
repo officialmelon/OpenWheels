@@ -46,6 +46,13 @@ jobs:
           ref: main
           path: xsdk
 
+      - name: Check out cocos2d-x 3.17.2 headers
+        uses: actions/checkout@v4
+        with:
+          repository: cocos2d/cocos2d-x
+          ref: cocos2d-x-3.17.2
+          path: thirdparty/cocos2d-x
+
       - name: Install xsdk toolchain build dependencies
         shell: bash
         run: |
