@@ -5,6 +5,7 @@
 USING_NS_CC;
 
 namespace qol {
+#if !defined(OW_XBOX360)
 namespace {
 
 // Particle cloud -> blob: a 9-tap blur of the coverage, then a soft threshold (Flash: BlurFilter
@@ -85,6 +86,7 @@ RenderTexture* targetFor(Node* layer) {
 }
 
 }  // namespace
+#endif
 
 bool BloodCompositor::active() {
 #if defined(OW_XBOX360)
@@ -98,7 +100,15 @@ bool BloodCompositor::active() {
 }
 
 void BloodCompositor::draw(Node* layer, const std::vector<Node*>& blood, Renderer* renderer, const Mat4& layerTransform,
-                           uint32_t flags) {
+                           uint32_t flags)
+{
+#if defined(OW_XBOX360)
+    (void)layer;
+    (void)blood;
+    (void)renderer;
+    (void)layerTransform;
+    (void)flags;
+#else
     RenderTexture* rt = targetFor(layer);
     if (!rt) return;
     rt->beginWithClear(0.0f, 0.0f, 0.0f, 0.0f);
@@ -113,6 +123,8 @@ void BloodCompositor::draw(Node* layer, const std::vector<Node*>& blood, Rendere
     state->setUniformFloat("u_radius", std::max(1.5f, px.width * (3.0f / 900.0f)));
     state->setUniformFloat("u_mode", bloodStyle() == BloodStyle::Realistic ? 1.0f : 0.0f);
     sprite->visit(renderer, Mat4::IDENTITY, Node::FLAGS_DIRTY_MASK);
+
+#endif
 }
 
 }  // namespace qol
