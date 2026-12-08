@@ -100,6 +100,7 @@ FAudioWaveFormatEx AudioEngineImpl::DecodedSound::format() const
 std::shared_ptr<AudioEngineImpl::DecodedSound> AudioEngineImpl::loadSound(
     const std::string& filePath)
 {
+    std::lock_guard<std::mutex> lock(_soundsMutex);
     const std::string fullPath =
         FileUtils::getInstance()->fullPathForFilename(filePath);
     const auto cached = _sounds.find(fullPath);
@@ -397,11 +398,13 @@ void AudioEngineImpl::uncache(const std::string& filePath)
 {
     const std::string fullPath =
         FileUtils::getInstance()->fullPathForFilename(filePath);
+    std::lock_guard<std::mutex> lock(_soundsMutex);
     _sounds.erase(fullPath);
 }
 
 void AudioEngineImpl::uncacheAll()
 {
+    std::lock_guard<std::mutex> lock(_soundsMutex);
     _sounds.clear();
 }
 
