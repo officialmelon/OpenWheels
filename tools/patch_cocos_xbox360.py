@@ -252,8 +252,9 @@ def patch_texture2d(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        "#include <algorithm>\n",
-        "#include <algorithm>\n#include <cstdint>\n#include <cstring>\n#include <vector>\n",
+        '#include "renderer/CCTexture2D.h"\n',
+        '#include <cstdint>\n#include <cstring>\n#include <vector>\n'
+        '#include "renderer/CCTexture2D.h"\n',
         "CCTexture2D standard includes",
     )
     source = replace_once(
