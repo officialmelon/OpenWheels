@@ -185,34 +185,39 @@ target_link_libraries(OpenWheelsXboxAudio PRIVATE FAudio-static)
 # adapter against the same 3.17.2 headers. This is still an object-level
 # integration target until the remaining Cocos subsystems and audio backend
 # are ported and linked together.
-file(GLOB OW_XBOX_GAME_INCLUDE_DIRS LIST_DIRECTORIES true
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/*"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/editor/*"
+# Compile the complete platform-neutral OpenWheels source tree, not only
+# selected smoke-test translation units. Platform-specific desktop/mobile
+# entry points are excluded; the Xbox adapters are compiled in their dedicated
+# targets below.
+file(GLOB_RECURSE OW_XBOX_GAME_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../src/*.cpp"
 )
-list(FILTER OW_XBOX_GAME_INCLUDE_DIRS INCLUDE REGEX "/src/(game|editor)/[^/]+$")
+list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
+    "/src/platform/(android|desktop|ios|linux|mac|unix|win32)/")
+list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
+    "/src/platform/xbox360/")
+list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
+    "/src/platform/common/IOSBundle\\.cpp$")
+list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
+    "/src/platform/debug/WorldDump\\.cpp$")
+
+set(OW_XBOX_GAME_INCLUDE_DIRS
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/editor"
+)
+
 add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/game_main.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/app/AppDelegate.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/input/PadInput.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/input/ControlBridge.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/input/Haptics.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/input/MenuFocus.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/input/Tilt.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/qol/PadBindings.cpp"
+    ${OW_XBOX_GAME_SOURCES}
     "${OW_COCOS_ROOT}/cocos/audio/AudioEngine.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/render/FFDrawNode.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/level/TerrainNode.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/debug/GLESDebugDraw.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/level/BackgroundLayer.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/qol/BloodCompositor.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/qol/ColorFilter.cpp"
 )
 target_include_directories(OpenWheelsXboxGameCore PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
     "${CMAKE_CURRENT_LIST_DIR}/../src/net"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/stubs"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/box2d"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform"
@@ -230,9 +235,10 @@ target_compile_definitions(OpenWheelsXboxGameCore PRIVATE
     OW_XBOX360=1
     OW_PLATFORM_XBOX360=1
 )
-target_link_libraries(OpenWheelsXboxGameCore PRIVATE FAudio-static)
-
+target_link_libraries(OpenWheelsXboxGameCore PRIVATE FAudio-static OpenWheelsBox2D)
 target_compile_options(OpenWheelsXboxGameCore PRIVATE
+    -Wall
+    -Wextra
     -ffp-contract=off
     -fno-fast-math
     -Wno-deprecated-declarations
@@ -267,95 +273,8 @@ target_compile_options(OpenWheelsXboxCocosPlatform PRIVATE
     -Wno-deprecated-declarations
 )
 
-# The application delegate is the actual game's startup scene entry. Compile
-# it independently until the full Cocos engine library is cross-built/linked.
-file(GLOB OW_XBOX_GAME_DIRS LIST_DIRECTORIES true
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/*"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/editor/*"
-)
-add_library(OpenWheelsXboxApp OBJECT
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/app/AppDelegate.cpp"
-)
-target_include_directories(OpenWheelsXboxApp PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
-    "${CMAKE_CURRENT_LIST_DIR}/../src"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/stubs"
-    ${OW_XBOX_GAME_DIRS}
-    "${OW_COCOS_ROOT}"
-    "${OW_COCOS_ROOT}/cocos"
-    "${OW_COCOS_ROOT}/cocos/platform"
-    "${OW_COCOS_ROOT}/cocos/platform/linux"
-    "${OW_COCOS_ROOT}/cocos/base"
-    "${OW_COCOS_ROOT}/cocos/audio/include"
-    "${OW_COCOS_ROOT}/extensions"
-    "${OW_COCOS_ROOT}/external"
-)
-target_compile_definitions(OpenWheelsXboxApp PRIVATE
-    LINUX=1
-    OW_XBOX360=1
-    OW_PLATFORM_XBOX360=1
-)
-target_compile_options(OpenWheelsXboxApp PRIVATE
-    -ffp-contract=off
-    -fno-fast-math
-    -Wno-deprecated-declarations
-)
-
-# Compile the game entry point separately; it will be linked with Cocos and
-# the full game source set once the remaining engine backends are available.
-add_library(OpenWheelsXboxGameEntry OBJECT game_main.cpp)
-target_include_directories(OpenWheelsXboxGameEntry PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
-    "${CMAKE_CURRENT_LIST_DIR}/../src"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game/app"
-    "${OW_COCOS_ROOT}"
-    "${OW_COCOS_ROOT}/cocos"
-    "${OW_COCOS_ROOT}/cocos/platform"
-    "${OW_COCOS_ROOT}/cocos/platform/linux"
-    "${OW_COCOS_ROOT}/cocos/base"
-    "${OW_COCOS_ROOT}/cocos/audio/include"
-    "${OW_COCOS_ROOT}/extensions"
-    "${OW_COCOS_ROOT}/external"
-)
-target_compile_definitions(OpenWheelsXboxGameEntry PRIVATE
-    LINUX=1
-    OW_XBOX360=1
-    OW_PLATFORM_XBOX360=1
-)
-target_compile_options(OpenWheelsXboxGameEntry PRIVATE
-    -Wall
-    -Wextra
-    -Werror
-    -ffp-contract=off
-    -fno-fast-math
-    -Wno-deprecated-declarations
-)
-
-# The Cocos FileUtils adapter is intentionally not compiled under Cocos' Linux
-# platform macro: that macro pulls in the Linux OpenGL/GLEW header, which is not
-# an Xbox platform implementation. Enable this only from a future Cocos/Xenos
-# platform build after the engine's platform headers have been patched.
-option(OW_XBOX_COMPILE_COCOS_FILEUTILS
-    "Compile Xbox FileUtils when a patched Cocos/Xenos platform header is available" OFF)
-if(OW_XBOX_COMPILE_COCOS_FILEUTILS)
-    set(OW_COCOS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x")
-    if(NOT EXISTS "${OW_COCOS_ROOT}/cocos/platform/CCFileUtils.h")
-        message(FATAL_ERROR "OW_XBOX_COMPILE_COCOS_FILEUTILS requires Cocos2d-x 3.17.2")
-    endif()
-    add_library(OpenWheelsXboxCocosFileUtils OBJECT
-        "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
-    )
-    target_include_directories(OpenWheelsXboxCocosFileUtils PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
-        "${CMAKE_CURRENT_LIST_DIR}/../src"
-        "${OW_COCOS_ROOT}/cocos"
-        "${OW_COCOS_ROOT}/external"
-    )
-    target_compile_options(OpenWheelsXboxCocosFileUtils PRIVATE
-        -ffp-contract=off
-        -fno-fast-math
-    )
-endif()
+# The game-core object target above includes AppDelegate, the Xbox entry point,
+# and all non-desktop game/editor sources. No duplicate app/entry object targets.
 
 add_executable(OpenWheelsXboxProbe
     main.cpp
