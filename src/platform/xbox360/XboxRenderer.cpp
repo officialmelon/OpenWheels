@@ -8,7 +8,7 @@
 
 namespace openwheels { namespace xbox360 { namespace renderer {
 namespace {
-constexpr uint32_t kMaxVertices = 65535;
+constexpr uint32_t kMaxVertices = 65536;
 constexpr uint32_t kMaxIndices = 65535;
 constexpr uint32_t kVertexBufferBytes = kMaxVertices * sizeof(TexturedVertex);
 constexpr uint32_t kIndexBufferBytes = ((kMaxIndices * sizeof(uint16_t) + 3u) & ~3u);
