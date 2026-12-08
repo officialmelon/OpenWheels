@@ -528,10 +528,10 @@ def patch_audio_engine(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n#include "audio/linux/AudioEngine-linux.h"',
-        '#elif defined(OW_XBOX360)\\n'
-        '#include "platform/xbox360/XboxAudioEngine.h"\\n'
-        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n'
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n#include "audio/linux/AudioEngine-linux.h"',
+        '#elif defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxAudioEngine.h"\n'
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n'
         '#include "audio/linux/AudioEngine-linux.h"',
         "Cocos AudioEngine XSDK backend",
     )
@@ -542,10 +542,10 @@ def patch_glview(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        "        glViewport(0, 0, _screenSize.width, _screenSize.height);\\n",
-        "#if !defined(OW_XBOX360)\\n"
-        "        glViewport(0, 0, _screenSize.width, _screenSize.height);\\n"
-        "#endif\\n",
+        "        glViewport(0, 0, _screenSize.width, _screenSize.height);\n",
+        "#if !defined(OW_XBOX360)\n"
+        "        glViewport(0, 0, _screenSize.width, _screenSize.height);\n"
+        "#endif\n",
         "CCGLView Xenos viewport",
     )
     path.write_text(source, encoding="utf-8")
@@ -555,44 +555,44 @@ def patch_director(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        "    experimental::FrameBuffer::clearAllFBOs();\\n",
-        "#if !defined(OW_XBOX360)\\n"
-        "    experimental::FrameBuffer::clearAllFBOs();\\n"
-        "#endif\\n",
+        "    experimental::FrameBuffer::clearAllFBOs();\n",
+        "#if !defined(OW_XBOX360)\n"
+        "    experimental::FrameBuffer::clearAllFBOs();\n"
+        "#endif\n",
         "CCDirector skip GL framebuffer cleanup on Xenos",
     )
     old_blend = (
-        "void Director::setAlphaBlending(bool on)\\n"
-        "{\\n"
-        "    if (on)\\n"
-        "    {\\n"
-        "        GL::blendFunc(CC_BLEND_SRC, CC_BLEND_DST);\\n"
-        "    }\\n"
-        "    else\\n"
-        "    {\\n"
-        "        GL::blendFunc(GL_ONE, GL_ZERO);\\n"
-        "    }\\n"
-        "\\n"
-        "    CHECK_GL_ERROR_DEBUG();\\n"
+        "void Director::setAlphaBlending(bool on)\n"
+        "{\n"
+        "    if (on)\n"
+        "    {\n"
+        "        GL::blendFunc(CC_BLEND_SRC, CC_BLEND_DST);\n"
+        "    }\n"
+        "    else\n"
+        "    {\n"
+        "        GL::blendFunc(GL_ONE, GL_ZERO);\n"
+        "    }\n"
+        "\n"
+        "    CHECK_GL_ERROR_DEBUG();\n"
         "}"
     )
     new_blend = (
-        "void Director::setAlphaBlending(bool on)\\n"
-        "{\\n"
-        "#if defined(OW_XBOX360)\\n"
-        "    (void)on; // blend state is selected for each Xenos triangle batch\\n"
-        "#else\\n"
-        "    if (on)\\n"
-        "    {\\n"
-        "        GL::blendFunc(CC_BLEND_SRC, CC_BLEND_DST);\\n"
-        "    }\\n"
-        "    else\\n"
-        "    {\\n"
-        "        GL::blendFunc(GL_ONE, GL_ZERO);\\n"
-        "    }\\n"
-        "\\n"
-        "    CHECK_GL_ERROR_DEBUG();\\n"
-        "#endif\\n"
+        "void Director::setAlphaBlending(bool on)\n"
+        "{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    (void)on; // blend state is selected for each Xenos triangle batch\n"
+        "#else\n"
+        "    if (on)\n"
+        "    {\n"
+        "        GL::blendFunc(CC_BLEND_SRC, CC_BLEND_DST);\n"
+        "    }\n"
+        "    else\n"
+        "    {\n"
+        "        GL::blendFunc(GL_ONE, GL_ZERO);\n"
+        "    }\n"
+        "\n"
+        "    CHECK_GL_ERROR_DEBUG();\n"
+        "#endif\n"
         "}"
     )
     source = replace_once(source, old_blend, new_blend, "CCDirector Xenos alpha blend")
