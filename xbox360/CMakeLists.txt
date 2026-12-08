@@ -32,6 +32,22 @@ target_compile_options(OpenWheelsBox2D PRIVATE
     -fno-fast-math
 )
 
+# Compile the controller provider against the same input abstraction used by the game.
+# It is an object-only target until the Cocos/XSDK platform runtime is brought together.
+add_library(OpenWheelsXboxGamepadAdapter OBJECT
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
+)
+target_include_directories(OpenWheelsXboxGamepadAdapter PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+)
+target_compile_options(OpenWheelsXboxGamepadAdapter PRIVATE
+    -Wall
+    -Wextra
+    -Werror
+    -ffp-contract=off
+    -fno-fast-math
+)
+
 add_executable(OpenWheelsXboxProbe
     main.cpp
 )
