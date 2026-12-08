@@ -113,6 +113,7 @@ if(OW_XBOX_COMPILE_COCOS_FILEUTILS)
         "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
     )
     target_include_directories(OpenWheelsXboxCocosFileUtils PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
         "${CMAKE_CURRENT_LIST_DIR}/../src"
         "${OW_COCOS_ROOT}/cocos"
         "${OW_COCOS_ROOT}/external"
