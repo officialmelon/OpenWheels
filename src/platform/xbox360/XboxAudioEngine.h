@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -86,6 +87,7 @@ private:
     FAudioMasteringVoice* _masterVoice = nullptr;
     int _nextAudioId = 1;
     std::map<int, ChannelInfo> _channels;
+    std::mutex _soundsMutex;
     std::map<std::string, std::shared_ptr<DecodedSound>> _sounds;
 };
 
