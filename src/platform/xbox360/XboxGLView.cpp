@@ -48,7 +48,10 @@ bool GLViewXSDK::init()
 {
     setViewName("OpenWheels Xbox 360");
     setFrameSize(static_cast<float>(_frameWidth), static_cast<float>(_frameHeight));
-    return true;
+    // Application::run() calls mainLoop() before pollEvents() on its first
+    // iteration, so acquire the first Xenos target here.
+    pollEvents();
+    return _frameReady;
 }
 
 void GLViewXSDK::end()
