@@ -4,6 +4,10 @@ on:
   push:
     paths:
       - "xbox360/**"
+      - "src/input/Gamepad.cpp"
+      - "src/input/Gamepad.h"
+      - "src/input/Tilt.h"
+      - "src/platform/xbox360/**"
       - "docs/XBOX360.md"
       - ".github/workflows/xbox360-bootstrap.yml"
   pull_request:
