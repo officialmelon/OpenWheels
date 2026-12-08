@@ -149,8 +149,9 @@ def patch_renderer(path: Path) -> None:
         + "    for (const auto& command : zPosQueue) processRenderCommand(command);\n"
         + "    flush();\n"
         + "#else\n"
-        + original_visit[len(visit_start):]
+        + original_visit[len(visit_start):].rsplit("}", 1)[0]
         + "#endif\n"
+        + "}\n"
     )
     source = source[:start] + xbox_visit + source[end:]
 
@@ -382,7 +383,7 @@ def patch_texture2d(path: Path) -> None:
         "bool Texture2D::initWithMipmaps(MipmapInfo* mipmaps, int mipmapsNum, PixelFormat pixelFormat, int pixelsWide, int pixelsHigh)\n{\n",
         "bool Texture2D::initWithMipmaps(MipmapInfo* mipmaps, int mipmapsNum, PixelFormat pixelFormat, int pixelsWide, int pixelsHigh)\n{\n"
         "#if defined(OW_XBOX360)\n"
-        "    if (mipmaps == nullptr || mipmapsNum <= 0 || mipmaps[0].address == nullptr)\n"
+        "    if (mipmaps == nullptr || mipmapsNum <= 0 || mipmaps[0].address == nullptr || mipmaps[0].len < 0)\n"
         "        return false;\n"
         "    std::vector<uint8_t> rgba;\n"
         "    if (!xboxConvertPixelsToRgba(mipmaps[0].address, static_cast<size_t>(mipmaps[0].len),\n"
@@ -446,8 +447,8 @@ def patch_texture2d(path: Path) -> None:
 
     for signature, label, call in [
         ("void Texture2D::setTexParameters(const TexParams &texParams)\n{\n",
-         "Texture2D setTexParameters", 
-         "    return;\n"),
+         "Texture2D setTexParameters",
+         "    openwheels::xbox360::renderer::setTextureFiltering(_name, texParams.magFilter != GL_NEAREST);\n    return;\n"),
         ("void Texture2D::setAliasTexParameters()\n{\n",
          "Texture2D setAliasTexParameters",
          "    _antialiasEnabled = false;\n    openwheels::xbox360::renderer::setTextureFiltering(_name, false);\n    return;\n"),
