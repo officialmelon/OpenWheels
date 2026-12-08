@@ -10,6 +10,8 @@ The bootstrap exercises several real parts of the Xbox target:
 - cross-compilation of OpenWheels' modified Box2D source;
 - a fixed-step Box2D gravity/contact smoke test;
 - Xenos GPU initialization and 720p presentation;
+- a GLSL vertex/fragment pair compiled through XSDK's `glslang-xenon` + xost shader pipeline;
+- a coloured 2D quad submitted as a Xenos triangle-list draw (the first renderer bring-up primitive);
 - text rendering through `xsdk_text_*`;
 - controller polling through `XamInputGetState`;
 - controller vibration through `XamInputSetState`;
@@ -60,9 +62,10 @@ The probe uses title ID `0x4F575850` (`OWXP`) so that this diagnostic
 title has a separate save namespace. Choose and verify a unique title ID
 before turning a future game build into a distributable title.
 
-The GitHub Actions workflow checks out the xsdk source, builds its documented
-PowerPC C/C++ toolchain, builds `libxsdk.a` and the host shader compiler, then
-uses the same CMake cross-build and uploads the XEX as an Actions artifact.
+The GitHub Actions workflow checks out the xsdk and `glslang-xenon` sources,
+builds the documented PowerPC C/C++ toolchain, builds `libxsdk.a`, xost and
+the XSDK-compatible GLSL front end, then uses the same CMake cross-build and
+uploads the XEX as an Actions artifact.
 It uses a longer timeout because the C++ cross-toolchain is built from source.
 This validates the cross-compiler/linker/packaging path; it is not a hardware
 test.
@@ -72,9 +75,10 @@ test.
 Copy the XEX to a directory on the console and launch it from a homebrew
 dashboard or file manager. Before opening the display, the probe runs its
 Box2D gravity/contact test. Its log reports whether the body settled near the
-expected floor height. It then displays a colour-changing background and
-diagnostic text. Move the left stick to change the background, hold A to test
-vibration, and press Back to exit.
+expected floor height. It then draws a coloured 2D quad with the Xenos shader
+pipeline over a colour-changing background, with diagnostic text on top. Move
+the left stick to change the background, hold A to test vibration, and press
+Back to exit.
 
 xsdk writes `OpenWheelsXboxProbe.log` beside the XEX. Inspect that log for
 the Box2D result, initialization errors and display dimensions. Xenia can be
@@ -90,8 +94,8 @@ minimum, the following engineering work remains:
 | --- | --- | --- |
 | Cocos2d-x build | Cross-compile cocos2d-x 3.17.2 and its required dependencies for PowerPC/xsdk; replace incompatible prebuilt libraries | Not started |
 | Cocos platform layer | Implement the platform application, file utilities, writable paths, system services and lifecycle required by Cocos | Not started |
-| Renderer | Implement a Cocos renderer backed by xsdk's Xenos GPU API; support sprites, batching, geometry, blending, textures and render targets | Not started |
-| Shaders | Inventory the game's GLSL, compile with xost and rewrite unsupported shader constructs | Not started |
+| Renderer | Implement the Cocos renderer backed by xsdk's Xenos GPU API; support sprites, batching, geometry, blending, textures and render targets | First untextured Xenos triangle-list quad and GLSL shader pair added to the probe; no Cocos command integration yet |
+| Shaders | Inventory the game's GLSL, compile with xost and rewrite unsupported shader constructs | Probe shaders compile through glslang-xenon + xost; game shader inventory and compatibility work not started |
 | Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | XAM provider source added and included in the cross-build; compile verification pending, not linked into the Cocos runtime or tested on hardware |
 | Audio | Adapt Cocos AudioEngine to a supported Xbox audio implementation (for example, FAudio-xenon); verify OGG decoding and concurrent effects | Not started |
 | Storage | Implement Cocos FileUtils/UserDefault equivalents with Xbox paths and XAM save packages | XAM save-package mount/flush adapter added and compiled in CI; not yet connected to Cocos FileUtils/UserDefault or tested on hardware |
