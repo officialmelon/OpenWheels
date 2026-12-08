@@ -6,6 +6,7 @@ struct TexturedVertex { float x, y, r, g, b, a, u, v; };
 typedef uint32_t TextureId;
 constexpr TextureId kInvalidTexture = 0;
 bool initialize();
+bool setTextureFiltering(TextureId texture, bool linear);
 
 // Selects the usual Cocos/OpenGL blend factors for subsequent draws. Returns false for unsupported factors.
 bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor);
