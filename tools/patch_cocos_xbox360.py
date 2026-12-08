@@ -446,6 +446,32 @@ def patch_texture2d(path: Path) -> None:
         "Texture2D::updateWithData Xenos implementation epilogue",
     )
 
+    source = replace_once(
+        source,
+        "        initWithMipmaps(image->getMipmaps(), image->getNumberOfMipmaps(), image->getRenderFormat(), imageWidth, imageHeight);\\n",
+        "        if (!initWithMipmaps(image->getMipmaps(), image->getNumberOfMipmaps(), image->getRenderFormat(), imageWidth, imageHeight))\\n"
+        "            return false;\\n",
+        "Texture2D::initWithImage mipmap failure propagation",
+    )
+    source = replace_once(
+        source,
+        "        initWithData(tempData, tempDataLen, image->getRenderFormat(), imageWidth, imageHeight, imageSize);\\n",
+        "        if (!initWithData(tempData, tempDataLen, image->getRenderFormat(), imageWidth, imageHeight, imageSize))\\n"
+        "            return false;\\n",
+        "Texture2D::initWithImage compressed failure propagation",
+    )
+    source = replace_once(
+        source,
+        "        initWithData(outTempData, outTempDataLen, pixelFormat, imageWidth, imageHeight, imageSize);\\n",
+        "        if (!initWithData(outTempData, outTempDataLen, pixelFormat, imageWidth, imageHeight, imageSize))\\n"
+        "        {\\n"
+        "            if (outTempData != nullptr && outTempData != tempData)\\n"
+        "                free(outTempData);\\n"
+        "            return false;\\n"
+        "        }\\n",
+        "Texture2D::initWithImage decoded failure propagation",
+    )
+
     for signature, label, call in [
         ("void Texture2D::setTexParameters(const TexParams &texParams)\n{\n",
          "Texture2D setTexParameters",
