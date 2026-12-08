@@ -1,13 +1,16 @@
 // OpenWheels Xbox 360 bootstrap probe.
 //
 // This is a platform/toolchain smoke test, not the OpenWheels game. It proves
-// that the xsdk C++ toolchain can produce a title which opens Xenos
-// presentation, draws text, reads a controller and exits cleanly.
+// that the xsdk C++ toolchain can build and run OpenWheels' modified Box2D,
+// open Xenos presentation, draw text, read a controller and exit cleanly.
 //
 // Keep this target independent of cocos2d-x until an Xbox renderer and the
 // required Cocos platform services have been implemented.
 
+#include <cmath>
 #include <cstdint>
+
+#include "Box2D/Box2D.h"
 
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
@@ -24,6 +27,53 @@ constexpr uint32_t kSwapInterval = 1;
 constexpr uint32_t kPresentTimeoutMilliseconds = 5000;
 constexpr uint32_t kGpuWaitTimeoutMilliseconds = 1000;
 constexpr uint16_t kRumbleSpeed = 0x4000;
+
+bool runBox2DCheck()
+{
+    // This compiles and executes the Box2D revision and browser-physics
+    // modifications maintained by OpenWheels, rather than a system copy.
+    b2World world(b2Vec2(0.0f, -10.0f));
+
+    b2BodyDef groundDefinition;
+    b2Body* const ground = world.CreateBody(&groundDefinition);
+    b2PolygonShape groundShape;
+    groundShape.SetAsBox(50.0f, 0.5f);
+    ground->CreateFixture(&groundShape, 0.0f);
+
+    b2BodyDef fallingDefinition;
+    fallingDefinition.type = b2_dynamicBody;
+    fallingDefinition.position.Set(0.0f, 4.0f);
+    b2Body* const falling = world.CreateBody(&fallingDefinition);
+
+    b2CircleShape circle;
+    circle.m_radius = 0.5f;
+
+    b2FixtureDef fixtureDefinition;
+    fixtureDefinition.shape = &circle;
+    fixtureDefinition.density = 1.0f;
+    fixtureDefinition.friction = 0.3f;
+    falling->CreateFixture(&fixtureDefinition);
+
+    for (int32_t step = 0; step < 180; ++step) {
+        world.Step(1.0f / 60.0f, 8, 3);
+    }
+
+    const float32 finalHeight = falling->GetPosition().y;
+    const float32 finalVelocity = falling->GetLinearVelocity().y;
+    const bool passed =
+        std::isfinite(finalHeight) &&
+        std::isfinite(finalVelocity) &&
+        finalHeight > 0.75f &&
+        finalHeight < 1.25f &&
+        std::fabs(finalVelocity) < 0.2f;
+
+    xsdk_log_write(
+        "OpenWheelsXboxProbe: Box2D floor test %s (height %.4f, velocity %.4f)",
+        passed ? "PASS" : "FAIL",
+        static_cast<double>(finalHeight),
+        static_cast<double>(finalVelocity));
+    return passed;
+}
 
 uint32_t channelFromStick(int16_t value)
 {
@@ -110,6 +160,7 @@ bool run(uint32_t width, uint32_t height)
             "OpenWheels\n"
             "Xbox 360 xsdk bootstrap\n"
             "\n"
+            "OpenWheels Box2D: tested\n"
             "GPU presentation: active\n"
             "Text rendering: active\n"
             "Controller: active when connected\n"
@@ -139,6 +190,11 @@ bool run(uint32_t width, uint32_t height)
 int main()
 {
     xsdk_log_write("OpenWheelsXboxProbe: starting");
+
+    if (!runBox2DCheck()) {
+        xsdk_log_write("OpenWheelsXboxProbe: Box2D check failed");
+        return 1;
+    }
 
     // xsdk_splash_show owns the display temporarily and must run before the
     // title opens the GPU.
