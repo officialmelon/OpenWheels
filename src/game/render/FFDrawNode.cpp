@@ -427,6 +427,7 @@ void FFDrawNode::onDraw(const Mat4& transform, uint32_t /*flags*/)
     const Mat4 mvp =
         Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
     openwheels::xbox360::renderer::setMvp(mvp.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
 
     std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
     vertices.reserve(static_cast<size_t>(_bufferCount));
@@ -490,6 +491,7 @@ void FFDrawNode::onDrawGLLine(const Mat4& transform, uint32_t /*flags*/)
     const Mat4 projection =
         Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
     openwheels::xbox360::renderer::setMvp(projection.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
 
     std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
     const int segmentCount = _bufferCountGLLine / 2;
@@ -577,6 +579,7 @@ void FFDrawNode::onDrawGLPoint(const Mat4& transform, uint32_t /*flags*/)
     const Mat4 projection =
         Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
     openwheels::xbox360::renderer::setMvp(projection.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
 
     std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
     vertices.reserve(static_cast<size_t>(_bufferCountGLPoint) * 6);
