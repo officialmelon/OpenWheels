@@ -55,6 +55,11 @@ The probe uses title ID `0x4F575850` (`OWXP`) so that this diagnostic
 title has a separate save namespace. Choose and verify a unique title ID
 before turning a future game build into a distributable title.
 
+The GitHub Actions workflow uses the same CMake build in the
+`ghcr.io/classicube/minimal-xsdk` image. It installs CMake and Ninja into
+that container, cross-compiles the probe and uploads the resulting XEX as an
+Actions artifact. This is a toolchain build check; it is not a hardware test.
+
 ## Run and inspect
 
 Copy the XEX to a directory on the console and launch it from a homebrew
