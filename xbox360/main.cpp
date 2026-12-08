@@ -32,9 +32,46 @@ constexpr uint32_t kPresentTimeoutMilliseconds = 5000;
 constexpr uint32_t kGpuWaitTimeoutMilliseconds = 1000;
 constexpr uint16_t kRumbleSpeed = 0x4000;
 
+constexpr uint32_t kDemoTextureWidth = 32;
+constexpr uint32_t kDemoTextureHeight = 32;
+
+openwheels::xbox360::renderer::TextureId g_demoTexture =
+    openwheels::xbox360::renderer::kInvalidTexture;
+
+bool createDemoTexture()
+{
+    static uint8_t rgba[kDemoTextureWidth * kDemoTextureHeight * 4];
+    for (uint32_t y = 0; y < kDemoTextureHeight; ++y) {
+        for (uint32_t x = 0; x < kDemoTextureWidth; ++x) {
+            const bool light = ((x / 8) + (y / 8)) % 2 == 0;
+            const uint32_t offset = (y * kDemoTextureWidth + x) * 4;
+            rgba[offset + 0] = light ? 245 : 55;
+            rgba[offset + 1] = static_cast<uint8_t>(40 + y * 6);
+            rgba[offset + 2] = light ? 80 : 225;
+            rgba[offset + 3] = 255;
+        }
+    }
+
+    g_demoTexture = openwheels::xbox360::renderer::createTextureRGBA(
+        kDemoTextureWidth, kDemoTextureHeight, rgba, kDemoTextureWidth * 4);
+    if (g_demoTexture == openwheels::xbox360::renderer::kInvalidTexture) {
+        xsdk_log_write("OpenWheelsXboxProbe: checker texture creation failed");
+        return false;
+    }
+    return true;
+}
+
 bool drawDemoQuad()
 {
-    static const openwheels::xbox360::renderer::SolidVertex vertices[] = {
+    static const openwheels::xbox360::renderer::TexturedVertex textured[] = {
+        { -0.62f,  0.48f, 1, 1, 1, 1, 0, 0 },
+        {  0.62f,  0.48f, 1, 1, 1, 1, 1, 0 },
+        { -0.62f, -0.48f, 1, 1, 1, 1, 0, 1 },
+        { -0.62f, -0.48f, 1, 1, 1, 1, 0, 1 },
+        {  0.62f,  0.48f, 1, 1, 1, 1, 1, 0 },
+        {  0.62f, -0.48f, 1, 1, 1, 1, 1, 1 },
+    };
+    static const openwheels::xbox360::renderer::SolidVertex solid[] = {
         { -0.62f,  0.48f, 1.0f, 0.25f, 0.15f, 1.0f },
         {  0.62f,  0.48f, 0.15f, 0.85f, 0.35f, 1.0f },
         { -0.62f, -0.48f, 0.20f, 0.35f, 1.0f, 1.0f },
@@ -43,8 +80,13 @@ bool drawDemoQuad()
         {  0.62f, -0.48f, 1.0f, 0.80f, 0.15f, 1.0f },
     };
 
+    if (g_demoTexture != openwheels::xbox360::renderer::kInvalidTexture) {
+        return openwheels::xbox360::renderer::drawTexturedTriangles(
+            g_demoTexture, textured, sizeof(textured) / sizeof(textured[0]));
+    }
+
     return openwheels::xbox360::renderer::drawSolidTriangles(
-        vertices, sizeof(vertices) / sizeof(vertices[0]));
+        solid, sizeof(solid) / sizeof(solid[0]));
 }
 
 bool runBox2DCheck()
@@ -257,6 +299,7 @@ int main()
             (void)openwheels::xbox360::storage::unmount();
         return 1;
     }
+    (void)createDemoTexture();
 
     uint32_t width = 0;
     uint32_t height = 0;
@@ -270,8 +313,11 @@ int main()
         xsdk_log_write(
             "OpenWheelsXboxProbe: xsdk_present_open failed: 0x%08X",
             static_cast<unsigned>(status));
+        openwheels::xbox360::renderer::destroyTexture(g_demoTexture);
         openwheels::xbox360::renderer::shutdown();
         (void)xsdk_gpu_close();
+        if (storageMounted)
+            (void)openwheels::xbox360::storage::unmount();
         return 1;
     }
 
@@ -281,8 +327,11 @@ int main()
             "OpenWheelsXboxProbe: xsdk_text_open failed: 0x%08X",
             static_cast<unsigned>(status));
         xsdk_present_close();
+        openwheels::xbox360::renderer::destroyTexture(g_demoTexture);
         openwheels::xbox360::renderer::shutdown();
         (void)xsdk_gpu_close();
+        if (storageMounted)
+            (void)openwheels::xbox360::storage::unmount();
         return 1;
     }
 
@@ -304,6 +353,7 @@ int main()
 
     xsdk_text_close();
     xsdk_present_close();
+    openwheels::xbox360::renderer::destroyTexture(g_demoTexture);
     openwheels::xbox360::renderer::shutdown();
 
     status = xsdk_gpu_close();
