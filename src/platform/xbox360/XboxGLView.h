@@ -19,6 +19,9 @@ public:
     void setIMEKeyboardState(bool open) override;
     void pollEvents() override;
     bool windowShouldClose() override;
+    void setScissorInPoints(float x, float y, float width, float height) override;
+    bool isScissorEnabled() override;
+    cocos2d::Rect getScissorRect() const override;
 
 private:
     GLViewXSDK();
@@ -29,6 +32,8 @@ private:
     uint32_t _frameAddress;
     uint32_t _frameWidth;
     uint32_t _frameHeight;
+    bool _scissorEnabled;
+    cocos2d::Rect _scissorRect;
 };
 
 } // namespace cocos2d
