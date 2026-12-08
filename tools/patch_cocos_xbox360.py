@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""Apply the narrow Cocos2d-x 3.17.2 XSDK integration patch.
+
+The upstream engine checkout is kept pristine by default. Every edit is guarded
+by an exact-match check so an unexpected upstream change fails the build.
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+
+def replace_once(text: str, old: str, new: str, label: str) -> str:
+    count = text.count(old)
+    if count != 1:
+        raise RuntimeError(f"{label}: expected one match, found {count}")
+    return text.replace(old, new, 1)
+
+
+def patch_renderer(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+
+    source = replace_once(
+        source,
+        '#include "2d/CCScene.h"\n',
+        '#include "2d/CCScene.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxCocosRendererBridge.h"\n'
+        '#endif\n',
+        "CCRenderer Xbox bridge include",
+    )
+
+    source = replace_once(
+        source,
+        "void RenderQueue::saveRenderState()\n{\n",
+        "void RenderQueue::saveRenderState()\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    _isDepthEnabled = false;\n"
+        "    _isCullEnabled = false;\n"
+        "    _isDepthWrite = false;\n"
+        "#else\n",
+        "RenderQueue::saveRenderState prologue",
+    )
+    source = replace_once(
+        source,
+        "    CHECK_GL_ERROR_DEBUG();\n}\n\nvoid RenderQueue::restoreRenderState()",
+        "    CHECK_GL_ERROR_DEBUG();\n"
+        "#endif\n"
+        "}\n\nvoid RenderQueue::restoreRenderState()",
+        "RenderQueue::saveRenderState epilogue",
+    )
+    source = replace_once(
+        source,
+        "void RenderQueue::restoreRenderState()\n{\n",
+        "void RenderQueue::restoreRenderState()\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    // Xenos render state is set by the XSDK renderer per draw.\n"
+        "#else\n",
+        "RenderQueue::restoreRenderState prologue",
+    )
+    source = replace_once(
+        source,
+        "    CHECK_GL_ERROR_DEBUG();\n}\n\n//\n//\n//\nstatic const int DEFAULT_RENDER_QUEUE",
+        "    CHECK_GL_ERROR_DEBUG();\n"
+        "#endif\n"
+        "}\n\n//\n//\n//\nstatic const int DEFAULT_RENDER_QUEUE",
+        "RenderQueue::restoreRenderState epilogue",
+    )
+
+    source = replace_once(
+        source,
+        "    glDeleteBuffers(2, _buffersVBO);\n",
+        "#if !defined(OW_XBOX360)\n"
+        "    glDeleteBuffers(2, _buffersVBO);\n"
+        "#endif\n",
+        "Renderer destructor VBO cleanup",
+    )
+    source = replace_once(
+        source,
+        "    if (Configuration::getInstance()->supportsShareableVAO())\n    {\n"
+        "        glDeleteVertexArrays(1, &_buffersVAO);\n"
+        "        GL::bindVAO(0);\n"
+        "    }\n",
+        "#if !defined(OW_XBOX360)\n"
+        "    if (Configuration::getInstance()->supportsShareableVAO())\n"
+        "    {\n"
+        "        glDeleteVertexArrays(1, &_buffersVAO);\n"
+        "        GL::bindVAO(0);\n"
+        "    }\n"
+        "#endif\n",
+        "Renderer destructor VAO cleanup",
+    )
+
+    source = replace_once(
+        source,
+        "void Renderer::initGLView()\n{\n",
+        "void Renderer::initGLView()\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    // XSDK owns display/presentation; there is no Cocos GLView or GL VBO.\n"
+        "    _glViewAssigned = true;\n"
+        "#else\n",
+        "Renderer::initGLView prologue",
+    )
+    source = replace_once(
+        source,
+        "    _glViewAssigned = true;\n}\n\nvoid Renderer::setupBuffer()",
+        "    _glViewAssigned = true;\n"
+        "#endif\n"
+        "}\n\nvoid Renderer::setupBuffer()",
+        "Renderer::initGLView epilogue",
+    )
+    source = replace_once(
+        source,
+        "void Renderer::setupBuffer()\n{\n",
+        "void Renderer::setupBuffer()\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    // Triangle data is streamed directly to Xenos by XboxRenderer.\n"
+        "#else\n",
+        "Renderer::setupBuffer prologue",
+    )
+    source = replace_once(
+        source,
+        "        setupVBO();\n    }\n}\n\nvoid Renderer::setupVBOAndVAO()",
+        "        setupVBO();\n    }\n"
+        "#endif\n"
+        "}\n\nvoid Renderer::setupVBOAndVAO()",
+        "Renderer::setupBuffer epilogue",
+    )
+
+    visit_start = "void Renderer::visitRenderQueue(RenderQueue& queue)\n{\n"
+    visit_end = "\nvoid Renderer::render()\n"
+    start = source.find(visit_start)
+    end = source.find(visit_end, start + len(visit_start))
+    if start < 0 or end < 0:
+        raise RuntimeError("Renderer::visitRenderQueue: method boundary not found")
+    original_visit = source[start:end]
+    xbox_visit = (
+        visit_start
+        + "#if defined(OW_XBOX360)\n"
+        + "    // The 2D queues retain Cocos' global-Z ordering. 3D queues are not\n"
+        + "    // used by this game port and must not enter Cocos' OpenGL state path.\n"
+        + "    const auto& zNegQueue = queue.getSubQueue(RenderQueue::QUEUE_GROUP::GLOBALZ_NEG);\n"
+        + "    for (const auto& command : zNegQueue) processRenderCommand(command);\n"
+        + "    flush();\n"
+        + "    const auto& zZeroQueue = queue.getSubQueue(RenderQueue::QUEUE_GROUP::GLOBALZ_ZERO);\n"
+        + "    for (const auto& command : zZeroQueue) processRenderCommand(command);\n"
+        + "    flush();\n"
+        + "    const auto& zPosQueue = queue.getSubQueue(RenderQueue::QUEUE_GROUP::GLOBALZ_POS);\n"
+        + "    for (const auto& command : zPosQueue) processRenderCommand(command);\n"
+        + "    flush();\n"
+        + "#else\n"
+        + original_visit[len(visit_start):]
+        + "#endif\n"
+    )
+    source = source[:start] + xbox_visit + source[end:]
+
+    batch_marker = (
+        "    batchesTotal++;\n\n"
+        "    /************** 2: Copy vertices/indices to GL objects *************/"
+    )
+    batch_branch = (
+        "    batchesTotal++;\n\n"
+        "#if defined(OW_XBOX360)\n"
+        "    static_assert(sizeof(V3F_C4B_T2F) == sizeof(openwheels::xbox360::cocos::Vertex),\n"
+        "                  \"Cocos and Xenos bridge vertex layouts must match\");\n"
+        "    const Mat4& projection = Director::getInstance()->getMatrix(\n"
+        "        MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);\n"
+        "    for (int batchIndex = 0; batchIndex < batchesTotal; ++batchIndex)\n"
+        "    {\n"
+        "        const TriBatchToDraw& batch = _triBatchesToDraw[batchIndex];\n"
+        "        const BlendFunc& blend = batch.cmd->getBlendType();\n"
+        "        const bool drawn = openwheels::xbox360::cocos::drawTriangles(\n"
+        "            static_cast<openwheels::xbox360::renderer::TextureId>(batch.cmd->getTextureID()),\n"
+        "            reinterpret_cast<const openwheels::xbox360::cocos::Vertex*>(_verts),\n"
+        "            static_cast<uint32_t>(_filledVertex),\n"
+        "            reinterpret_cast<const uint16_t*>(_indices + batch.offset),\n"
+        "            static_cast<uint32_t>(batch.indicesToDraw),\n"
+        "            projection.m,\n"
+        "            blend.src,\n"
+        "            blend.dst);\n"
+        "        if (!drawn)\n"
+        "            CCLOGERROR(\"OpenWheels Xbox: Xenos triangle batch %d failed\", batchIndex);\n"
+        "        else\n"
+        "        {\n"
+        "            ++_drawnBatches;\n"
+        "            _drawnVertices += batch.indicesToDraw;\n"
+        "        }\n"
+        "    }\n"
+        "    _queuedTriangleCommands.clear();\n"
+        "    _filledVertex = 0;\n"
+        "    _filledIndex = 0;\n"
+        "    return;\n"
+        "#else\n"
+        "    /************** 2: Copy vertices/indices to GL objects *************/"
+    )
+    source = replace_once(source, batch_marker, batch_branch, "Renderer::drawBatchedTriangles Xenos branch")
+    draw_end = (
+        "    _queuedTriangleCommands.clear();\n"
+        "    _filledVertex = 0;\n"
+        "    _filledIndex = 0;\n"
+        "}\n\nvoid Renderer::flush()"
+    )
+    draw_end_xbox = (
+        "    _queuedTriangleCommands.clear();\n"
+        "    _filledVertex = 0;\n"
+        "    _filledIndex = 0;\n"
+        "#endif\n"
+        "}\n\nvoid Renderer::flush()"
+    )
+    source = replace_once(source, draw_end, draw_end_xbox, "Renderer::drawBatchedTriangles epilogue")
+
+    source = replace_once(
+        source,
+        "void Renderer::clear()\n{\n",
+        "void Renderer::clear()\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    // The XSDK present pass supplies the clear colour and target.\n"
+        "#else\n",
+        "Renderer::clear prologue",
+    )
+    source = replace_once(
+        source,
+        "    RenderState::StateBlock::_defaultState->setDepthWrite(false);\n}\n\nvoid Renderer::setDepthTest(bool enable)",
+        "    RenderState::StateBlock::_defaultState->setDepthWrite(false);\n"
+        "#endif\n"
+        "}\n\nvoid Renderer::setDepthTest(bool enable)",
+        "Renderer::clear epilogue",
+    )
+    source = replace_once(
+        source,
+        "void Renderer::setDepthTest(bool enable)\n{\n",
+        "void Renderer::setDepthTest(bool enable)\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    _isDepthTestFor2D = enable;\n"
+        "#else\n",
+        "Renderer::setDepthTest prologue",
+    )
+    source = replace_once(
+        source,
+        "    _isDepthTestFor2D = enable;\n    CHECK_GL_ERROR_DEBUG();\n}\n\nvoid Renderer::fillVerticesAndIndices",
+        "    _isDepthTestFor2D = enable;\n    CHECK_GL_ERROR_DEBUG();\n"
+        "#endif\n"
+        "}\n\nvoid Renderer::fillVerticesAndIndices",
+        "Renderer::setDepthTest epilogue",
+    )
+
+    path.write_text(source, encoding="utf-8")
+
+
+def patch_texture2d(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "#include <algorithm>\n",
+        "#include <algorithm>\n#include <cstdint>\n#include <cstring>\n#include <vector>\n",
+        "CCTexture2D standard includes",
+    )
+    source = replace_once(
+        source,
+        '#include "base/CCNinePatchImageParser.h"\n',
+        '#include "base/CCNinePatchImageParser.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxRenderer.h"\n'
+        '#endif\n',
+        "CCTexture2D Xenos include",
+    )
+
+    helper = r'''
+#if defined(OW_XBOX360)
+    static bool xboxConvertPixelsToRgba(
+        const unsigned char* pixels,
+        size_t dataLength,
+        Texture2D::PixelFormat format,
+        int width,
+        int height,
+        std::vector<uint8_t>& output)
+    {
+        if (pixels == nullptr || width <= 0 || height <= 0)
+            return false;
+
+        const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
+        size_t sourceBytesPerPixel = 0;
+        switch (format)
+        {
+        case Texture2D::PixelFormat::RGBA8888:
+        case Texture2D::PixelFormat::BGRA8888: sourceBytesPerPixel = 4; break;
+        case Texture2D::PixelFormat::RGB888: sourceBytesPerPixel = 3; break;
+        case Texture2D::PixelFormat::A8:
+        case Texture2D::PixelFormat::I8: sourceBytesPerPixel = 1; break;
+        case Texture2D::PixelFormat::AI88:
+        case Texture2D::PixelFormat::RGB565:
+        case Texture2D::PixelFormat::RGBA4444:
+        case Texture2D::PixelFormat::RGB5A1: sourceBytesPerPixel = 2; break;
+        default: return false; // compressed PVRTC/ETC/ATC/S3TC formats need native block upload.
+        }
+        if (count > (static_cast<size_t>(-1) / 4) ||
+            count > (static_cast<size_t>(-1) / sourceBytesPerPixel) ||
+            dataLength < count * sourceBytesPerPixel)
+            return false;
+
+        output.resize(count * 4);
+        for (size_t i = 0; i < count; ++i)
+        {
+            const unsigned char* src = pixels + i * sourceBytesPerPixel;
+            uint8_t r = 0, g = 0, b = 0, a = 255;
+            switch (format)
+            {
+            case Texture2D::PixelFormat::RGBA8888:
+                r = src[0]; g = src[1]; b = src[2]; a = src[3]; break;
+            case Texture2D::PixelFormat::BGRA8888:
+                b = src[0]; g = src[1]; r = src[2]; a = src[3]; break;
+            case Texture2D::PixelFormat::RGB888:
+                r = src[0]; g = src[1]; b = src[2]; break;
+            case Texture2D::PixelFormat::A8:
+                r = g = b = 255; a = src[0]; break;
+            case Texture2D::PixelFormat::I8:
+                r = g = b = src[0]; break;
+            case Texture2D::PixelFormat::AI88:
+                r = g = b = src[0]; a = src[1]; break;
+            case Texture2D::PixelFormat::RGB565:
+            {
+                uint16_t value;
+                std::memcpy(&value, src, sizeof(value));
+                r = static_cast<uint8_t>(((value >> 11) & 0x1f) * 255 / 31);
+                g = static_cast<uint8_t>(((value >> 5) & 0x3f) * 255 / 63);
+                b = static_cast<uint8_t>((value & 0x1f) * 255 / 31);
+                break;
+            }
+            case Texture2D::PixelFormat::RGBA4444:
+            {
+                uint16_t value;
+                std::memcpy(&value, src, sizeof(value));
+                r = static_cast<uint8_t>(((value >> 12) & 0x0f) * 17);
+                g = static_cast<uint8_t>(((value >> 8) & 0x0f) * 17);
+                b = static_cast<uint8_t>(((value >> 4) & 0x0f) * 17);
+                a = static_cast<uint8_t>((value & 0x0f) * 17);
+                break;
+            }
+            case Texture2D::PixelFormat::RGB5A1:
+            {
+                uint16_t value;
+                std::memcpy(&value, src, sizeof(value));
+                r = static_cast<uint8_t>(((value >> 11) & 0x1f) * 255 / 31);
+                g = static_cast<uint8_t>(((value >> 6) & 0x1f) * 255 / 31);
+                b = static_cast<uint8_t>(((value >> 1) & 0x1f) * 255 / 31);
+                a = (value & 1) ? 255 : 0;
+                break;
+            }
+            default: return false;
+            }
+            output[i * 4 + 0] = r;
+            output[i * 4 + 1] = g;
+            output[i * 4 + 2] = b;
+            output[i * 4 + 3] = a;
+        }
+        return true;
+    }
+#endif
+'''
+    source = replace_once(
+        source,
+        "namespace {\n    typedef Texture2D::PixelFormatInfoMap::value_type PixelFormatInfoMapValue;",
+        "namespace {\n" + helper + "\n    typedef Texture2D::PixelFormatInfoMap::value_type PixelFormatInfoMapValue;",
+        "CCTexture2D pixel conversion helper",
+    )
+
+    source = replace_once(
+        source,
+        "    if(_name)\n    {\n        GL::deleteTexture(_name);\n    }\n}\n\nvoid Texture2D::releaseGLTexture()",
+        "    if(_name)\n    {\n#if defined(OW_XBOX360)\n        openwheels::xbox360::renderer::destroyTexture(_name);\n#else\n        GL::deleteTexture(_name);\n#endif\n    }\n}\n\nvoid Texture2D::releaseGLTexture()",
+        "Texture2D destructor Xenos cleanup",
+    )
+    source = replace_once(
+        source,
+        "void Texture2D::releaseGLTexture()\n{\n    if(_name)\n    {\n        GL::deleteTexture(_name);\n    }\n    _name = 0;\n}",
+        "void Texture2D::releaseGLTexture()\n{\n    if(_name)\n    {\n#if defined(OW_XBOX360)\n        openwheels::xbox360::renderer::destroyTexture(_name);\n#else\n        GL::deleteTexture(_name);\n#endif\n    }\n    _name = 0;\n}",
+        "Texture2D releaseGLTexture Xenos cleanup",
+    )
+
+    source = replace_once(
+        source,
+        "bool Texture2D::initWithMipmaps(MipmapInfo* mipmaps, int mipmapsNum, PixelFormat pixelFormat, int pixelsWide, int pixelsHigh)\n{\n",
+        "bool Texture2D::initWithMipmaps(MipmapInfo* mipmaps, int mipmapsNum, PixelFormat pixelFormat, int pixelsWide, int pixelsHigh)\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    if (mipmaps == nullptr || mipmapsNum <= 0 || mipmaps[0].address == nullptr)\n"
+        "        return false;\n"
+        "    std::vector<uint8_t> rgba;\n"
+        "    if (!xboxConvertPixelsToRgba(mipmaps[0].address, static_cast<size_t>(mipmaps[0].len),\n"
+        "                                 pixelFormat, pixelsWide, pixelsHigh, rgba)) {\n"
+        "        CCLOGERROR(\"OpenWheels Xbox: unsupported Cocos texture format %d\", static_cast<int>(pixelFormat));\n"
+        "        return false;\n"
+        "    }\n"
+        "    const auto texture = openwheels::xbox360::renderer::createTextureRGBA(\n"
+        "        static_cast<uint32_t>(pixelsWide), static_cast<uint32_t>(pixelsHigh),\n"
+        "        rgba.data(), static_cast<uint32_t>(pixelsWide) * 4u);\n"
+        "    if (texture == openwheels::xbox360::renderer::kInvalidTexture)\n"
+        "        return false;\n"
+        "    if (_name != 0)\n"
+        "        openwheels::xbox360::renderer::destroyTexture(_name);\n"
+        "    _name = static_cast<GLuint>(texture);\n"
+        "    _contentSize = Size(static_cast<float>(pixelsWide), static_cast<float>(pixelsHigh));\n"
+        "    _pixelsWide = pixelsWide;\n"
+        "    _pixelsHigh = pixelsHigh;\n"
+        "    _pixelFormat = PixelFormat::RGBA8888;\n"
+        "    _maxS = 1.0f;\n"
+        "    _maxT = 1.0f;\n"
+        "    _hasMipmaps = false;\n"
+        "    return true;\n"
+        "#else\n",
+        "Texture2D::initWithMipmaps Xenos implementation",
+    )
+    source = replace_once(
+        source,
+        "    setGLProgram(GLProgramCache::getInstance()->getGLProgram(GLProgram::SHADER_NAME_POSITION_TEXTURE));\n"
+        "    return true;\n"
+        "}\n\nbool Texture2D::updateWithData",
+        "    setGLProgram(GLProgramCache::getInstance()->getGLProgram(GLProgram::SHADER_NAME_POSITION_TEXTURE));\n"
+        "    return true;\n"
+        "#endif\n"
+        "}\n\nbool Texture2D::updateWithData",
+        "Texture2D::initWithMipmaps Xenos implementation epilogue",
+    )
+
+    source = replace_once(
+        source,
+        "bool Texture2D::updateWithData(const void *data,int offsetX,int offsetY,int width,int height)\n{\n",
+        "bool Texture2D::updateWithData(const void *data,int offsetX,int offsetY,int width,int height)\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    if (_name == 0 || data == nullptr || width <= 0 || height <= 0)\n"
+        "        return false;\n"
+        "    return openwheels::xbox360::renderer::updateTextureRGBA(\n"
+        "        _name, static_cast<uint32_t>(offsetX), static_cast<uint32_t>(offsetY),\n"
+        "        static_cast<uint32_t>(width), static_cast<uint32_t>(height),\n"
+        "        static_cast<const uint8_t*>(data), static_cast<uint32_t>(width) * 4u);\n"
+        "#else\n",
+        "Texture2D::updateWithData Xenos implementation",
+    )
+    source = replace_once(
+        source,
+        "    return false;\n}\n\nstd::string Texture2D::getDescription() const",
+        "    return false;\n"
+        "#endif\n"
+        "}\n\nstd::string Texture2D::getDescription() const",
+        "Texture2D::updateWithData Xenos implementation epilogue",
+    )
+
+    for signature, label, call in [
+        ("void Texture2D::setTexParameters(const TexParams &texParams)\n{\n",
+         "Texture2D setTexParameters", 
+         "    return;\n"),
+        ("void Texture2D::setAliasTexParameters()\n{\n",
+         "Texture2D setAliasTexParameters",
+         "    _antialiasEnabled = false;\n    openwheels::xbox360::renderer::setTextureFiltering(_name, false);\n    return;\n"),
+        ("void Texture2D::setAntiAliasTexParameters()\n{\n",
+         "Texture2D setAntiAliasTexParameters",
+         "    _antialiasEnabled = true;\n    openwheels::xbox360::renderer::setTextureFiltering(_name, true);\n    return;\n"),
+    ]:
+        if signature not in source:
+            raise RuntimeError(f"{label}: signature missing")
+        source = source.replace(signature, signature + "#if defined(OW_XBOX360)\n" + call + "#else\n", 1)
+    for signature, label in [
+        ("void Texture2D::setTexParameters(const TexParams &texParams)\n", "Texture2D setTexParameters epilogue"),
+        ("void Texture2D::setAliasTexParameters()\n", "Texture2D setAliasTexParameters epilogue"),
+        ("void Texture2D::setAntiAliasTexParameters()\n", "Texture2D setAntiAliasTexParameters epilogue"),
+    ]:
+        start = source.find(signature)
+        end = source.find("\n}\n", start)
+        if start < 0 or end < 0:
+            raise RuntimeError(f"{label}: method end missing")
+        source = source[:end] + "\n#endif" + source[end:]
+
+    source = replace_once(
+        source,
+        "void Texture2D::generateMipmap()\n{\n",
+        "void Texture2D::generateMipmap()\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    // The initial Xenos texture path uploads a single base level.\n"
+        "    _hasMipmaps = false;\n"
+        "#else\n",
+        "Texture2D::generateMipmap prologue",
+    )
+    source = replace_once(
+        source,
+        "    _hasMipmaps = true;\n#if CC_ENABLE_CACHE_TEXTURE_DATA\n"
+        "    VolatileTextureMgr::setHasMipmaps(this, _hasMipmaps);\n#endif\n"
+        "}\n\nbool Texture2D::hasMipmaps() const",
+        "    _hasMipmaps = true;\n#if CC_ENABLE_CACHE_TEXTURE_DATA\n"
+        "    VolatileTextureMgr::setHasMipmaps(this, _hasMipmaps);\n#endif\n"
+        "#endif\n"
+        "}\n\nbool Texture2D::hasMipmaps() const",
+        "Texture2D::generateMipmap epilogue",
+    )
+
+    path.write_text(source, encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
+    args = parser.parse_args()
+    cocos = args.cocos.resolve()
+    renderer = cocos / "cocos/renderer/CCRenderer.cpp"
+    texture = cocos / "cocos/renderer/CCTexture2D.cpp"
+    if not renderer.is_file() or not texture.is_file():
+        raise SystemExit(f"not a Cocos2d-x source tree: {cocos}")
+    patch_renderer(renderer)
+    patch_texture2d(texture)
+    print("Applied XSDK/Xenos branches to Cocos2d-x Renderer and Texture2D")
+
+
+if __name__ == "__main__":
+    main()
