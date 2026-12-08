@@ -40,6 +40,17 @@ jobs:
           cmake --version
           ninja --version
 
+      - name: Verify xsdk toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XSDK_TOOLCHAIN=/usr/local/xsdk-gcc
+          export XSDK_SDK=/usr/local/xsdk
+          test -x "$XSDK_TOOLCHAIN/bin/powerpc-xsdk-elf-g++"
+          test -s "$XSDK_SDK/build/libxsdk.a"
+          "$XSDK_TOOLCHAIN/bin/powerpc-xsdk-elf-g++" --version
+          python3 --version
+
       - name: Configure with xsdk
         shell: bash
         run: |
