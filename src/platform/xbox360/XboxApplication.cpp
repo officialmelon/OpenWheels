@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <thread>
+#include <vector>
 
 #include "base/CCDirector.h"
 #include "platform/CCGLView.h"
@@ -37,11 +38,11 @@ int Application::run()
         return EXIT_FAILURE;
 
     glview->retain();
-    const auto frameInterval = std::chrono::microseconds(
-        _animationInterval > 0 ? _animationInterval : (1000000L / 60L));
 
     while (!glview->windowShouldClose())
     {
+        const auto frameInterval = std::chrono::microseconds(
+            _animationInterval > 0 ? _animationInterval : (1000000L / 60L));
         const auto frameStart = std::chrono::steady_clock::now();
         director->mainLoop();
         glview->pollEvents();
