@@ -53,6 +53,13 @@ jobs:
           ref: cocos2d-x-3.17.2
           path: thirdparty/cocos2d-x
 
+      - name: Check out XSDK-compatible glslang
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/glslang-xenon
+          ref: xenon
+          path: glslang-xenon
+
       - name: Install xsdk toolchain build dependencies
         shell: bash
         run: |
@@ -103,6 +110,20 @@ jobs:
             -j"$(nproc)" build/libxsdk.a build/host/libxsc.so
           test -s xsdk/build/libxsdk.a
           test -s xsdk/build/host/libxsc.so
+
+      - name: Build glslang for XSDK shaders
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 glslang-xenon/update_glslang_sources.py
+          cmake -S glslang-xenon -B glslang-xenon/build -G Ninja \\
+            -DCMAKE_BUILD_TYPE=Release \\
+            -DENABLE_OPT=ON \\
+            -DSPIRV_SKIP_EXECUTABLES=ON \\
+            -DGLSLANG_TESTS=OFF
+          cmake --build glslang-xenon/build --target glslang-standalone -j"$(nproc)"
+          install -D glslang-xenon/build/StandAlone/glslang "$RUNNER_TEMP/xsdk-gcc/bin/glslang"
+          "$RUNNER_TEMP/xsdk-gcc/bin/glslang" --version
 
       - name: Configure OpenWheels Xbox bootstrap
         shell: bash
