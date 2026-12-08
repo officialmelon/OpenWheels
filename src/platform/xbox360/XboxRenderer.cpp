@@ -90,6 +90,25 @@ bool uploadVertices(const void* vertices, uint32_t byteCount)
     return true;
 }
 
+bool uploadIndices(const uint16_t* indices, uint32_t indexCount)
+{
+    if (indices == nullptr || indexCount == 0 || indexCount > kMaxIndices)
+        return false;
+
+    const uint32_t indexBytes = indexCount * sizeof(uint16_t);
+    const uint32_t alignedIndexBytes = (indexBytes + 3u) & ~3u;
+    if (alignedIndexBytes > kIndexBufferBytes)
+        return false;
+
+    std::memset(g_indexStaging, 0, alignedIndexBytes);
+    std::memcpy(g_indexStaging, indices, indexBytes);
+    const uint32_t indexWords = alignedIndexBytes / sizeof(uint32_t);
+    for (uint32_t i = 0; i < indexWords; ++i)
+        g_indices[i] = g_indexStaging[i];
+    xsdk_gpu_invalidate(xsdk_gpu_address(g_indices), alignedIndexBytes);
+    return true;
+}
+
 } // namespace
 
 bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor)
@@ -309,6 +328,41 @@ bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount)
     return true;
 }
 
+bool drawIndexedSolidTriangles(
+    const SolidVertex* vertices,
+    uint32_t vertexCount,
+    const uint16_t* indices,
+    uint32_t indexCount)
+{
+    if (!g_initialized || vertices == nullptr || indices == nullptr ||
+        vertexCount == 0 || vertexCount > kMaxVertices ||
+        indexCount == 0 || indexCount > kMaxIndices || (indexCount % 3) != 0)
+        return false;
+
+    for (uint32_t i = 0; i < indexCount; ++i) {
+        if (indices[i] >= vertexCount)
+            return false;
+    }
+
+    const uint32_t vertexBytes = vertexCount * sizeof(SolidVertex);
+    if (!uploadVertices(vertices, vertexBytes) || !uploadIndices(indices, indexCount))
+        return false;
+
+    xsdk_gpu_set_shaders(&g_solidVertexShader, &g_solidPixelShader);
+    xsdk_built_shader_set_literals(&ow_quad_vert);
+    xsdk_built_shader_set_literals(&ow_quad_frag);
+    xsdk_gpu_set_vertex_constants(OW_QUAD_VERT_PUSH, g_mvp, OW_QUAD_VERT_PUSH_REGISTERS);
+    xsdk_gpu_set_blend(&g_alphaBlend);
+    xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), vertexBytes);
+    xsdk_gpu_draw_indexed(
+        XSDK_PRIMITIVE_TRIANGLE_LIST,
+        xsdk_gpu_address(g_indices),
+        indexCount,
+        false);
+    g_lastFence = xsdk_gpu_fence();
+    return true;
+}
+
 bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, uint32_t vertexCount)
 {
     if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots || !vertices ||
@@ -358,15 +412,9 @@ bool drawIndexedTexturedTriangles(
     if (!uploadVertices(vertices, vertexBytes))
         return false;
 
-    const uint32_t indexBytes = indexCount * sizeof(uint16_t);
-    const uint32_t alignedIndexBytes = (indexBytes + 3u) & ~3u;
-    std::memset(g_indexStaging, 0, alignedIndexBytes);
-    std::memcpy(g_indexStaging, indices, indexBytes);
-    const uint32_t indexWords = alignedIndexBytes / sizeof(uint32_t);
-    for (uint32_t i = 0; i < indexWords; ++i)
-        g_indices[i] = g_indexStaging[i];
+    if (!uploadIndices(indices, indexCount))
+        return false;
     const uint32_t indexAddress = xsdk_gpu_address(g_indices);
-    xsdk_gpu_invalidate(indexAddress, alignedIndexBytes);
 
     xsdk_gpu_set_shaders(&g_texturedVertexShader, &g_texturedPixelShader);
     xsdk_built_shader_set_literals(&ow_textured_vert);
