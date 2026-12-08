@@ -25,6 +25,23 @@ bool drawTriangles(
     if (!renderer::setBlendFunction(glBlendSource, glBlendDestination))
         return false;
 
+    if (texture == renderer::kInvalidTexture) {
+        static std::vector<renderer::SolidVertex> solid;
+        solid.resize(vertexCount);
+        for (uint32_t i = 0; i < vertexCount; ++i) {
+            solid[i] = {
+                vertices[i].x,
+                vertices[i].y,
+                static_cast<float>(vertices[i].r) / 255.0f,
+                static_cast<float>(vertices[i].g) / 255.0f,
+                static_cast<float>(vertices[i].b) / 255.0f,
+                static_cast<float>(vertices[i].a) / 255.0f
+            };
+        }
+        renderer::setMvp(projectionMatrix);
+        return renderer::drawSolidTriangles(solid.data(), vertexCount);
+    }
+
     // Cocos' standard V3F_C4B_T2F layout is converted to float colour channels
     // so the Xenos shader receives the same normalized 0..1 values as GL.
     static std::vector<renderer::TexturedVertex> converted;
