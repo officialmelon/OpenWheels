@@ -192,6 +192,8 @@ add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxAudioEngine.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/render/FFDrawNode.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/level/TerrainNode.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/debug/GLESDebugDraw.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/qol/BloodCompositor.cpp"
 )
 target_include_directories(OpenWheelsXboxGameCore PRIVATE
