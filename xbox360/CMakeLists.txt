@@ -37,12 +37,28 @@ target_compile_options(OpenWheelsBox2D PRIVATE
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/input/Gamepad.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxSaveStore.cpp"
 )
 target_include_directories(OpenWheelsXboxPlatformAdapters PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../src"
 )
 target_compile_options(OpenWheelsXboxPlatformAdapters PRIVATE
+    -Wall
+    -Wextra
+    -Werror
+    -ffp-contract=off
+    -fno-fast-math
+)
+
+# Keep the XAM save adapter separate from the gamepad core: the probe links
+# storage for its mount/flush smoke check, while gameplay input remains an
+# object-only compile check until the Cocos application is linked.
+add_library(OpenWheelsXboxStorage OBJECT
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxSaveStore.cpp"
+)
+target_include_directories(OpenWheelsXboxStorage PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+)
+target_compile_options(OpenWheelsXboxStorage PRIVATE
     -Wall
     -Wextra
     -Werror
@@ -86,6 +102,9 @@ target_compile_options(OpenWheelsXboxProbe PRIVATE
 )
 target_include_directories(OpenWheelsXboxProbe PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../src"
+)
+target_sources(OpenWheelsXboxProbe PRIVATE
+    $<TARGET_OBJECTS:OpenWheelsXboxStorage>
 )
 target_link_libraries(OpenWheelsXboxProbe PRIVATE OpenWheelsBox2D)
 
