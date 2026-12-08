@@ -8,6 +8,7 @@
 USING_NS_CC;
 
 namespace qol {
+#if !defined(OW_XBOX360)
 namespace {
 
 // Machado et al. (2009), severity 1: how a dichromat sees each colour (applied to the screen's
@@ -146,6 +147,7 @@ void drawFiltered(ColorFilter filter)
 }
 
 }  // namespace
+#endif
 
 void installColorFilter()
 {
