@@ -98,7 +98,7 @@ minimum, the following engineering work remains:
 | Assets and content | Define a user-supplied asset staging layout and load the required game data without committing proprietary assets | Not started |
 | Full game validation | Run campaign levels, editor features and supported online flows on actual hardware | Not started |
 
-The controller provider lives at `src/platform/xbox360/XboxGamepad.cpp` and implements the same `openwheels::pad::installPlatformProvider()` contract as the existing desktop and Android providers. It maps all four XAM controller ports, analog sticks, triggers, face/shoulder buttons, D-pad, Guide, Back/Start and rumble. The bootstrap CMake project includes this file as an object-only target; successful compilation is pending CI, and the provider is not running in-game until the Cocos application and platform lifecycle are integrated.
+The controller provider lives at `src/platform/xbox360/XboxGamepad.cpp` and implements the same `openwheels::pad::installPlatformProvider()` contract as the existing desktop and Android providers. It maps all four XAM controller ports, analog sticks, triggers, face/shoulder buttons, D-pad, Guide, Back/Start and rumble. The bootstrap CMake project compiles this provider together with the shared `src/input/Gamepad.cpp` state core as an object-only target; successful cross-compilation is pending CI, and the provider is not running in-game until the Cocos application and platform lifecycle are integrated.
 
 The standalone project is kept separate from the root CMake build so that
 Windows, Linux, macOS, Android and iOS configurations are not affected by
