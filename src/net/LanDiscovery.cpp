@@ -232,6 +232,8 @@ private:
             o << "dev=" << _device << "\n";
 #if defined(__ANDROID__)
             o << "plat=phone\n";
+#elif defined(OW_PLATFORM_XBOX360)
+            o << "plat=xbox\n";
 #else
             o << "plat=pc\n";
 #endif
