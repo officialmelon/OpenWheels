@@ -53,6 +53,20 @@ jobs:
           repository: cocos2d/cocos2d-x
           ref: cocos2d-x-3.17.2
           path: thirdparty/cocos2d-x
+ 
+      - name: Check out SDL3-Xenon audio platform
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/SDL-xenon
+          ref: xenon
+          path: thirdparty/SDL-xenon
+
+      - name: Check out FAudio-Xenon mixer
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/FAudio-xenon
+          ref: xenon
+          path: thirdparty/FAudio-xenon
 
       - name: Apply the Cocos Xenos renderer and texture patch
         run: |
