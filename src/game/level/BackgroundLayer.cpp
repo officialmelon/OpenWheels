@@ -320,6 +320,20 @@ Sprite* BackgroundLayer::createTilingSprite(std::string file, float scale)
 Sprite* BackgroundLayer::spriteWithTextureFile(std::string file, Color4F color, Size size,
                                                float endGradientAlpha)
 {
+#if defined(OW_XBOX360)
+    // This helper is not used by the normal campaign background setup. The
+    // OpenGL-only render-texture gradient compositor is unavailable on Xenos;
+    // preserve the source texture as a normal sprite rather than invoking GL.
+    (void)color;
+    (void)endGradientAlpha;
+    Sprite* sprite = Sprite::create(file, Rect(0.0f, 0.0f, size.width, size.height));
+    if (sprite) {
+        sprite->setScaleY(-1.0f);
+        sprite->setPosition(Vec2(size.width * 0.5f, size.height * 0.5f));
+        addChild(sprite);
+    }
+    return sprite;
+#else
     RenderTexture* rt = RenderTexture::create((int)size.width, (int)size.height);
     rt->beginWithClear(color.r, color.g, color.b, color.a);
 
@@ -355,6 +369,8 @@ Sprite* BackgroundLayer::spriteWithTextureFile(std::string file, Color4F color, 
 
     rt->end();
     return Sprite::createWithTexture(rt->getSprite()->getTexture());
+
+#endif
 }
 
 // @00584c70
