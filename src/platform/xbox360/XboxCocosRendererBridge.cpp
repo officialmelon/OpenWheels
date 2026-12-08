@@ -43,8 +43,24 @@ bool drawTriangles(
     }
 
     renderer::setMvp(projectionMatrix);
-    return renderer::drawIndexedTexturedTriangles(
-        texture, converted.data(), vertexCount, indices, indexCount);
+
+    // Cocos 3.17.2 allows up to 98,304 indices in its batch VBO. XSDK's
+    // indexed draw packet accepts at most 65,535, so submit whole-triangle
+    // chunks while retaining the same converted vertex buffer.
+    constexpr uint32_t kMaxIndicesPerDraw = 65532;
+    uint32_t firstIndex = 0;
+    while (firstIndex < indexCount) {
+        const uint32_t remaining = indexCount - firstIndex;
+        const uint32_t count = remaining > kMaxIndicesPerDraw
+            ? kMaxIndicesPerDraw
+            : remaining;
+        if (!renderer::drawIndexedTexturedTriangles(
+                texture, converted.data(), vertexCount, indices + firstIndex, count)) {
+            return false;
+        }
+        firstIndex += count;
+    }
+    return true;
 }
 
 } // namespace cocos
