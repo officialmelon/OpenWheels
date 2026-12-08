@@ -526,22 +526,22 @@ def patch_texture2d(path: Path) -> None:
 
 def patch_renderer_init(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
-    start = "void Renderer::initGLView()\\n{\\n"
-    end = "}\\n\\nvoid Renderer::setupBuffer()"
+    start = "void Renderer::initGLView()\n{\n"
+    end = "}\n\nvoid Renderer::setupBuffer()"
     if source.count(start) != 1 or source.count(end) != 1:
         raise RuntimeError("Renderer::initGLView: expected one function body")
     source = source.replace(
         start,
         start
-        + "#if defined(OW_XBOX360)\\n"
-        + "    // Xenos submission owns its vertex/index buffers; no GL context is created.\\n"
-        + "    _glViewAssigned = true;\\n"
-        + "#else\\n",
+        + "#if defined(OW_XBOX360)\n"
+        + "    // Xenos submission owns its vertex/index buffers; no GL context is created.\n"
+        + "    _glViewAssigned = true;\n"
+        + "#else\n",
         1,
     )
     source = source.replace(
         end,
-        "#endif\\n}\\n\\nvoid Renderer::setupBuffer()",
+        "#endif\n}\n\nvoid Renderer::setupBuffer()",
         1,
     )
     path.write_text(source, encoding="utf-8")
@@ -549,40 +549,40 @@ def patch_renderer_init(path: Path) -> None:
 
 def patch_configuration(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
-    start = "void Configuration::gatherGPUInfo()\\n{\\n"
-    end = "    CHECK_GL_ERROR_DEBUG();\\n}\\n\\nConfiguration* Configuration::getInstance()"
+    start = "void Configuration::gatherGPUInfo()\n{\n"
+    end = "    CHECK_GL_ERROR_DEBUG();\n}\n\nConfiguration* Configuration::getInstance()"
     if source.count(start) != 1 or source.count(end) != 1:
         raise RuntimeError("Configuration::gatherGPUInfo: expected one function body")
     xbox = (
-        "#if defined(OW_XBOX360)\\n"
-        '    _valueDict["gl.vendor"] = Value("Xenos");\\n'
-        '    _valueDict["gl.renderer"] = Value("Xbox 360");\\n'
-        '    _valueDict["gl.version"] = Value("XSDK");\\n'
-        "    _glExtensions = nullptr;\\n"
-        "    _maxTextureSize = 4096;\\n"
-        "    _maxTextureUnits = 8;\\n"
-        "    _supportsETC1 = false;\\n"
-        "    _supportsS3TC = false;\\n"
-        "    _supportsATITC = false;\\n"
-        "    _supportsPVRTC = false;\\n"
-        "    _supportsNPOT = true;\\n"
-        "    _supportsBGRA8888 = false;\\n"
-        "    _supportsDiscardFramebuffer = false;\\n"
-        "    _supportsShareableVAO = false;\\n"
-        "    _supportsOESMapBuffer = false;\\n"
-        "    _supportsOESDepth24 = false;\\n"
-        "    _supportsOESPackedDepthStencil = false;\\n"
-        '    _valueDict["gl.max_texture_size"] = Value(_maxTextureSize);\\n'
-        '    _valueDict["gl.max_texture_units"] = Value(_maxTextureUnits);\\n'
-        '    _valueDict["gl.supports_NPOT"] = Value(true);\\n'
-        "#else\\n"
+        "#if defined(OW_XBOX360)\n"
+        '    _valueDict["gl.vendor"] = Value("Xenos");\n'
+        '    _valueDict["gl.renderer"] = Value("Xbox 360");\n'
+        '    _valueDict["gl.version"] = Value("XSDK");\n'
+        "    _glExtensions = nullptr;\n"
+        "    _maxTextureSize = 4096;\n"
+        "    _maxTextureUnits = 8;\n"
+        "    _supportsETC1 = false;\n"
+        "    _supportsS3TC = false;\n"
+        "    _supportsATITC = false;\n"
+        "    _supportsPVRTC = false;\n"
+        "    _supportsNPOT = true;\n"
+        "    _supportsBGRA8888 = false;\n"
+        "    _supportsDiscardFramebuffer = false;\n"
+        "    _supportsShareableVAO = false;\n"
+        "    _supportsOESMapBuffer = false;\n"
+        "    _supportsOESDepth24 = false;\n"
+        "    _supportsOESPackedDepthStencil = false;\n"
+        '    _valueDict["gl.max_texture_size"] = Value(_maxTextureSize);\n'
+        '    _valueDict["gl.max_texture_units"] = Value(_maxTextureUnits);\n'
+        '    _valueDict["gl.supports_NPOT"] = Value(true);\n'
+        "#else\n"
     )
     source = source.replace(start, start + xbox, 1)
     source = source.replace(
         end,
-        "    CHECK_GL_ERROR_DEBUG();\\n"
-        "#endif\\n"
-        "}\\n\\nConfiguration* Configuration::getInstance()",
+        "    CHECK_GL_ERROR_DEBUG();\n"
+        "#endif\n"
+        "}\n\nConfiguration* Configuration::getInstance()",
         1,
     )
     path.write_text(source, encoding="utf-8")
