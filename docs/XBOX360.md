@@ -1,8 +1,10 @@
 # Xbox 360 status (xsdk)
 
 OpenWheels is **not yet ported to the Xbox 360**. The `xbox360/` CMake
-project in this tree is an isolated bootstrap executable. It deliberately
-does not compile or link cocos2d-x or the OpenWheels game scenes.
+project builds an isolated diagnostic executable and separate object-level
+compile targets for the patched Cocos translation units and the platform-neutral
+OpenWheels game/editor source tree. It does not yet link the Cocos engine and
+game objects into a playable Xbox application.
 
 The current branch now has both a diagnostic bootstrap and an initial Cocos/Xenos integration layer. The full game is not yet a playable Xbox title. The Xbox CMake project also has an object-only target for the platform-neutral OpenWheels source tree (including the game/editor, input, online and QoL modules) plus the game entry point. This target improves cross-compile coverage, but it does not link the objects into the probe or a game XEX.
 
