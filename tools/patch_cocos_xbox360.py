@@ -522,6 +522,67 @@ def patch_texture2d(path: Path) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+
+def patch_glview(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "        glViewport(0, 0, _screenSize.width, _screenSize.height);\\n",
+        "#if !defined(OW_XBOX360)\\n"
+        "        glViewport(0, 0, _screenSize.width, _screenSize.height);\\n"
+        "#endif\\n",
+        "CCGLView Xenos viewport",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
+def patch_director(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "    experimental::FrameBuffer::clearAllFBOs();\\n",
+        "#if !defined(OW_XBOX360)\\n"
+        "    experimental::FrameBuffer::clearAllFBOs();\\n"
+        "#endif\\n",
+        "CCDirector skip GL framebuffer cleanup on Xenos",
+    )
+    old_blend = (
+        "void Director::setAlphaBlending(bool on)\\n"
+        "{\\n"
+        "    if (on)\\n"
+        "    {\\n"
+        "        GL::blendFunc(CC_BLEND_SRC, CC_BLEND_DST);\\n"
+        "    }\\n"
+        "    else\\n"
+        "    {\\n"
+        "        GL::blendFunc(GL_ONE, GL_ZERO);\\n"
+        "    }\\n"
+        "\\n"
+        "    CHECK_GL_ERROR_DEBUG();\\n"
+        "}"
+    )
+    new_blend = (
+        "void Director::setAlphaBlending(bool on)\\n"
+        "{\\n"
+        "#if defined(OW_XBOX360)\\n"
+        "    (void)on; // blend state is selected for each Xenos triangle batch\\n"
+        "#else\\n"
+        "    if (on)\\n"
+        "    {\\n"
+        "        GL::blendFunc(CC_BLEND_SRC, CC_BLEND_DST);\\n"
+        "    }\\n"
+        "    else\\n"
+        "    {\\n"
+        "        GL::blendFunc(GL_ONE, GL_ZERO);\\n"
+        "    }\\n"
+        "\\n"
+        "    CHECK_GL_ERROR_DEBUG();\\n"
+        "#endif\\n"
+        "}"
+    )
+    source = replace_once(source, old_blend, new_blend, "CCDirector Xenos alpha blend")
+    path.write_text(source, encoding="utf-8")
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
@@ -529,11 +590,16 @@ def main() -> None:
     cocos = args.cocos.resolve()
     renderer = cocos / "cocos/renderer/CCRenderer.cpp"
     texture = cocos / "cocos/renderer/CCTexture2D.cpp"
-    if not renderer.is_file() or not texture.is_file():
+    glview = cocos / "cocos/platform/CCGLView.cpp"
+    director = cocos / "cocos/base/CCDirector.cpp"
+    required = (renderer, texture, glview, director)
+    if not all(path.is_file() for path in required):
         raise SystemExit(f"not a Cocos2d-x source tree: {cocos}")
     patch_renderer(renderer)
     patch_texture2d(texture)
-    print("Applied XSDK/Xenos branches to Cocos2d-x Renderer and Texture2D")
+    patch_glview(glview)
+    patch_director(director)
+    print("Applied XSDK/Xenos branches to Cocos Renderer, Texture2D, GLView and Director")
 
 
 if __name__ == "__main__":
