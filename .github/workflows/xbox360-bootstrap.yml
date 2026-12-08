@@ -10,6 +10,7 @@ on:
       - "src/platform/xbox360/**"
       - "thirdparty/box2d/**"
       - "docs/XBOX360.md"
+      - "tools/patch_cocos_xbox360.py"
       - ".github/workflows/xbox360-bootstrap.yml"
   pull_request:
     paths:
@@ -53,6 +54,11 @@ jobs:
           ref: cocos2d-x-3.17.2
           path: thirdparty/cocos2d-x
 
+      - name: Apply the Cocos Xenos renderer and texture patch
+        run: |
+          set -euo pipefail
+          python3 tools/patch_cocos_xbox360.py --cocos thirdparty/cocos2d-x
+
       - name: Check out XSDK-compatible glslang
         uses: actions/checkout@v4
         with:
@@ -67,7 +73,7 @@ jobs:
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             build-essential bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev \
-            curl xz-utils patch python3 cmake ninja-build
+            curl xz-utils patch python3 cmake ninja-build libglew-dev
 
       - name: Restore xsdk PowerPC toolchain cache
         id: xsdk-toolchain-cache
