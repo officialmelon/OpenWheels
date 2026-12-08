@@ -16,8 +16,11 @@
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
 #include "xsdk/present.h"
+#include "xsdk/shader.h"
 #include "xsdk/splash.h"
 #include "xsdk/text.h"
+
+#include "OpenWheelsXboxProbe_shaders.h"
 
 #include "platform/xbox360/XboxSaveStore.h"
 
@@ -30,6 +33,101 @@ constexpr uint32_t kPresentTimeoutMilliseconds = 5000;
 constexpr uint32_t kGpuWaitTimeoutMilliseconds = 1000;
 constexpr uint16_t kRumbleSpeed = 0x4000;
 
+struct QuadVertex {
+    float x;
+    float y;
+    float r;
+    float g;
+    float b;
+    float a;
+};
+
+constexpr uint32_t kQuadVertexCount = 6;
+constexpr uint32_t kQuadVertexBytes = kQuadVertexCount * sizeof(QuadVertex);
+constexpr uint32_t kQuadStrideBytes = sizeof(QuadVertex);
+
+XsdkShader g_quadVertexShader = {};
+XsdkShader g_quadPixelShader = {};
+volatile uint32_t* g_quadVertices = nullptr;
+
+const XsdkVertexElement kQuadVertexLayout[] = {
+    { XSDK_USAGE_POSITION, 0, XSDK_VERTEX_FLOAT2, 0, 0, { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN,
+        XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
+    { XSDK_USAGE_COLOR, 0, XSDK_VERTEX_FLOAT4, 0, 2 * sizeof(float), { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN,
+        XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
+};
+
+bool openQuadRenderer()
+{
+    g_quadVertexShader.microcode = nullptr;
+    g_quadPixelShader.microcode = nullptr;
+
+    NTSTATUS status = xsdk_shader_load(
+        &g_quadVertexShader, ow_quad_vert.container, ow_quad_vert.container_bytes);
+    if (NT_SUCCESS(status)) {
+        status = xsdk_shader_load(
+            &g_quadPixelShader, ow_quad_frag.container, ow_quad_frag.container_bytes);
+    }
+    if (NT_SUCCESS(status)) {
+        status = xsdk_shader_set_vertex_layout(
+            &g_quadVertexShader,
+            kQuadVertexLayout,
+            sizeof(kQuadVertexLayout) / sizeof(kQuadVertexLayout[0]),
+            (const uint32_t[]){ kQuadStrideBytes });
+    }
+    if (!NT_SUCCESS(status)) {
+        xsdk_log_write("OpenWheelsXboxProbe: 2D shader setup failed: 0x%08X",
+            static_cast<unsigned>(status));
+        xsdk_shader_free(&g_quadPixelShader);
+        xsdk_shader_free(&g_quadVertexShader);
+        return false;
+    }
+
+    g_quadVertices = xsdk_gpu_alloc(kQuadVertexBytes);
+    if (!g_quadVertices) {
+        xsdk_log_write("OpenWheelsXboxProbe: 2D vertex allocation failed");
+        xsdk_shader_free(&g_quadPixelShader);
+        xsdk_shader_free(&g_quadVertexShader);
+        return false;
+    }
+
+    // A central colour-gradient quad, split into two triangles. Coordinates are
+    // already in clip space; this is the same basic primitive shape Cocos batches.
+    const QuadVertex vertices[kQuadVertexCount] = {
+        { -0.62f,  0.48f, 1.0f, 0.25f, 0.15f, 1.0f },
+        {  0.62f,  0.48f, 0.15f, 0.85f, 0.35f, 1.0f },
+        { -0.62f, -0.48f, 0.20f, 0.35f, 1.0f, 1.0f },
+        { -0.62f, -0.48f, 0.20f, 0.35f, 1.0f, 1.0f },
+        {  0.62f,  0.48f, 0.15f, 0.85f, 0.35f, 1.0f },
+        {  0.62f, -0.48f, 1.0f, 0.80f, 0.15f, 1.0f },
+    };
+    uint32_t words[kQuadVertexBytes / sizeof(uint32_t)] = {};
+    std::memcpy(words, vertices, sizeof(vertices));
+    for (uint32_t i = 0; i < kQuadVertexBytes / sizeof(uint32_t); ++i) {
+        g_quadVertices[i] = words[i];
+    }
+    xsdk_gpu_invalidate(xsdk_gpu_address(g_quadVertices), kQuadVertexBytes);
+    return true;
+}
+
+void closeQuadRenderer()
+{
+    if (g_quadVertices) {
+        xsdk_gpu_free(const_cast<uint32_t*>(g_quadVertices));
+        g_quadVertices = nullptr;
+    }
+    xsdk_shader_free(&g_quadPixelShader);
+    xsdk_shader_free(&g_quadVertexShader);
+}
+
+void drawQuad()
+{
+    xsdk_gpu_set_shaders(&g_quadVertexShader, &g_quadPixelShader);
+    xsdk_built_shader_set_literals(&ow_quad_vert);
+    xsdk_built_shader_set_literals(&ow_quad_frag);
+    xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_quadVertices), kQuadVertexBytes);
+    xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, kQuadVertexCount);
+}
 bool runBox2DCheck()
 {
     // This compiles and executes the Box2D revision and browser-physics
@@ -157,6 +255,7 @@ bool run(uint32_t width, uint32_t height)
         // clears eDRAM to this frame's colour. The second frame is therefore
         // the first fully initialized one, as in xsdk's hello sample.
         xsdk_gpu_set_target(width, height);
+        drawQuad();
         xsdk_text_draw(
             48, 48, 2, 0xFFFFFFFFu,
             "OpenWheels\n"
@@ -229,6 +328,11 @@ int main()
         return 1;
     }
 
+    if (!openQuadRenderer()) {
+        (void)xsdk_gpu_close();
+        return 1;
+    }
+
     uint32_t width = 0;
     uint32_t height = 0;
     status = xsdk_present_open(
@@ -273,6 +377,7 @@ int main()
 
     xsdk_text_close();
     xsdk_present_close();
+    closeQuadRenderer();
 
     status = xsdk_gpu_close();
     if (!NT_SUCCESS(status)) {
