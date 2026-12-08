@@ -13,7 +13,7 @@ constexpr uint32_t kMaxIndices = 65535;
 constexpr uint32_t kVertexBufferBytes = kMaxVertices * sizeof(TexturedVertex);
 constexpr uint32_t kIndexBufferBytes = ((kMaxIndices * sizeof(uint16_t) + 3u) & ~3u);
 constexpr uint32_t kWaitTimeoutMilliseconds = 1000;
-constexpr uint32_t kTextureSlots = 32;
+constexpr uint32_t kTextureSlots = 2048;
 const uint32_t kSolidStreamStrides[] = { sizeof(SolidVertex) };
 const uint32_t kTexturedStreamStrides[] = { sizeof(TexturedVertex) };
 const XsdkVertexElement kSolidVertexLayout[] = {
@@ -225,6 +225,45 @@ void destroyTexture(TextureId texture)
     if (!record.used || !waitForLastDraw()) return;
     xsdk_texture_free(&record.texture);
     std::memset(&record, 0, sizeof(record));
+}
+
+bool updateTextureRGBA(
+    TextureId texture,
+    uint32_t offsetX,
+    uint32_t offsetY,
+    uint32_t width,
+    uint32_t height,
+    const uint8_t* rgba,
+    uint32_t rowBytes)
+{
+    if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots ||
+        rgba == nullptr || width == 0 || height == 0) {
+        return false;
+    }
+
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used || offsetX > record.texture.width || offsetY > record.texture.height ||
+        width > record.texture.width - offsetX || height > record.texture.height - offsetY ||
+        rowBytes < width * 4u || !waitForLastDraw()) {
+        return false;
+    }
+
+    const uint32_t fullRowBytes = record.texture.width * 4u;
+    std::vector<uint8_t> fullImage(
+        static_cast<size_t>(fullRowBytes) * record.texture.height);
+    xsdk_texture_download_rows(
+        &record.texture, 0, 0, record.texture.height, fullImage.data(), fullRowBytes);
+
+    for (uint32_t row = 0; row < height; ++row) {
+        uint8_t* destination = fullImage.data()
+            + static_cast<size_t>(offsetY + row) * fullRowBytes + offsetX * 4u;
+        const uint8_t* source = rgba + static_cast<size_t>(row) * rowBytes;
+        std::memcpy(destination, source, width * 4u);
+    }
+
+    xsdk_texture_upload(&record.texture, 0, fullImage.data(), fullRowBytes);
+    xsdk_gpu_invalidate(record.texture.address, record.texture.size_bytes);
+    return true;
 }
 
 bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount)
