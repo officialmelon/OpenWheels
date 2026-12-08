@@ -1,0 +1,442 @@
+#include "platform/xbox360/XboxAudioEngine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <utility>
+
+#include "base/CCDirector.h"
+#include "base/CCScheduler.h"
+#include "platform/CCFileUtils.h"
+#include "platform/CCFileUtils.h"
+#include "platform/CCPlatformMacros.h"
+
+USING_NS_CC;
+
+namespace cocos2d {
+namespace experimental {
+namespace {
+
+constexpr uint32_t kMasterChannels = 6;
+constexpr uint32_t kMasterSampleRate = 48000;
+constexpr uint32_t kMaxFrequencyRatio = 2;
+
+bool isSuccessful(uint32_t result)
+{
+    if (result == FAUDIO_OK)
+        return true;
+
+    CCLOGERROR("OpenWheels Xbox audio: FAudio error 0x%08X",
+               static_cast<unsigned>(result));
+    return false;
+}
+
+} // namespace
+
+AudioEngineImpl::AudioEngineImpl()
+{
+}
+
+AudioEngineImpl::~AudioEngineImpl()
+{
+    Director::getInstance()->getScheduler()->unscheduleAllForTarget(this);
+    stopAll();
+
+    if (_audio) {
+        FAudio_StopEngine(_audio);
+        if (_masterVoice) {
+            FAudioVoice_DestroyVoice(_masterVoice);
+            _masterVoice = nullptr;
+        }
+        FAudio_Release(_audio);
+        _audio = nullptr;
+    }
+}
+
+bool AudioEngineImpl::init()
+{
+    if (!isSuccessful(FAudioCreate(&_audio, 0, FAUDIO_DEFAULT_PROCESSOR)))
+        return false;
+
+    if (!isSuccessful(FAudio_CreateMasteringVoice(
+            _audio, &_masterVoice, kMasterChannels, kMasterSampleRate,
+            0, 0, nullptr))) {
+        FAudio_Release(_audio);
+        _audio = nullptr;
+        return false;
+    }
+
+    if (!isSuccessful(FAudio_StartEngine(_audio))) {
+        FAudioVoice_DestroyVoice(_masterVoice);
+        _masterVoice = nullptr;
+        FAudio_Release(_audio);
+        _audio = nullptr;
+        return false;
+    }
+
+    auto scheduler = Director::getInstance()->getScheduler();
+    if (scheduler)
+        scheduler->schedule(schedule_selector(AudioEngineImpl::update), this, 0.05f, false);
+
+    CCLOG("OpenWheels Xbox audio: FAudio engine ready (6ch, 48 kHz)");
+    return true;
+}
+
+FAudioWaveFormatEx AudioEngineImpl::DecodedSound::format() const
+{
+    FAudioWaveFormatEx result = {};
+    result.wFormatTag = FAUDIO_FORMAT_IEEE_FLOAT;
+    result.nChannels = static_cast<uint16_t>(channels);
+    result.nSamplesPerSec = sampleRate;
+    result.wBitsPerSample = 32;
+    result.nBlockAlign = static_cast<uint16_t>(channels * sizeof(float));
+    result.nAvgBytesPerSec = sampleRate * result.nBlockAlign;
+    result.cbSize = 0;
+    return result;
+}
+
+std::shared_ptr<AudioEngineImpl::DecodedSound> AudioEngineImpl::loadSound(
+    const std::string& filePath)
+{
+    const std::string fullPath =
+        FileUtils::getInstance()->fullPathForFilename(filePath);
+    const auto cached = _sounds.find(fullPath);
+    if (cached != _sounds.end())
+        return cached->second;
+
+    Data encoded = FileUtils::getInstance()->getDataFromFile(fullPath);
+    if (encoded.isNull() || encoded.getSize() == 0 ||
+        encoded.getSize() > static_cast<ssize_t>(std::numeric_limits<int>::max())) {
+        CCLOGERROR("OpenWheels Xbox audio: unable to read %s", fullPath.c_str());
+        return nullptr;
+    }
+
+    int decodeError = 0;
+    stb_vorbis* decoder = stb_vorbis_open_memory(
+        encoded.getBytes(), static_cast<int>(encoded.getSize()), &decodeError, nullptr);
+    if (!decoder) {
+        CCLOGERROR(
+            "OpenWheels Xbox audio: Ogg Vorbis decode open failed for %s (error %d)",
+            fullPath.c_str(), decodeError);
+        return nullptr;
+    }
+
+    const stb_vorbis_info info = stb_vorbis_get_info(decoder);
+    const uint32_t totalFrames = stb_vorbis_stream_length_in_samples(decoder);
+    if (info.channels == 0 || info.channels > 2 || info.sample_rate == 0 ||
+        totalFrames == 0) {
+        stb_vorbis_close(decoder);
+        CCLOGERROR("OpenWheels Xbox audio: unsupported Ogg stream %s", fullPath.c_str());
+        return nullptr;
+    }
+
+    const uint64_t floatCount =
+        static_cast<uint64_t>(totalFrames) * static_cast<uint64_t>(info.channels);
+    if (floatCount > std::numeric_limits<size_t>::max() / sizeof(float)) {
+        stb_vorbis_close(decoder);
+        return nullptr;
+    }
+
+    auto sound = std::make_shared<DecodedSound>();
+    sound->path = fullPath;
+    sound->sampleRate = info.sample_rate;
+    sound->channels = static_cast<uint32_t>(info.channels);
+    sound->frames = totalFrames;
+    sound->samples.resize(static_cast<size_t>(floatCount));
+
+    uint32_t decodedFrames = 0;
+    while (decodedFrames < totalFrames) {
+        const uint32_t remainingFrames = totalFrames - decodedFrames;
+        const int roomInFloats = static_cast<int>(
+            remainingFrames * sound->channels);
+        const int decoded = stb_vorbis_get_samples_float_interleaved(
+            decoder,
+            static_cast<int>(sound->channels),
+            sound->samples.data() +
+                static_cast<size_t>(decodedFrames) * sound->channels,
+            roomInFloats);
+        if (decoded <= 0)
+            break;
+        decodedFrames += static_cast<uint32_t>(decoded);
+    }
+
+    stb_vorbis_close(decoder);
+    if (decodedFrames == 0) {
+        CCLOGERROR("OpenWheels Xbox audio: Ogg stream contained no PCM: %s", fullPath.c_str());
+        return nullptr;
+    }
+
+    sound->frames = decodedFrames;
+    sound->samples.resize(
+        static_cast<size_t>(decodedFrames) * sound->channels);
+    _sounds[fullPath] = sound;
+    return sound;
+}
+
+bool AudioEngineImpl::createVoice(
+    ChannelInfo& info,
+    uint32_t startFrame,
+    bool startImmediately)
+{
+    if (!_audio || !info.sound || startFrame >= info.sound->frames)
+        return false;
+
+    destroyVoice(info);
+    const FAudioWaveFormatEx format = info.sound->format();
+    if (!isSuccessful(FAudio_CreateSourceVoice(
+            _audio, &info.voice, &format, 0, static_cast<float>(kMaxFrequencyRatio),
+            nullptr, nullptr, nullptr))) {
+        info.voice = nullptr;
+        return false;
+    }
+
+    const uint32_t remainingFrames = info.sound->frames - startFrame;
+    const uint64_t byteCount =
+        static_cast<uint64_t>(remainingFrames) *
+        info.sound->channels * sizeof(float);
+    if (byteCount == 0 || byteCount > std::numeric_limits<uint32_t>::max()) {
+        FAudioVoice_DestroyVoice(info.voice);
+        info.voice = nullptr;
+        return false;
+    }
+
+    FAudioBuffer buffer = {};
+    buffer.Flags = FAUDIO_END_OF_STREAM;
+    buffer.AudioBytes = static_cast<uint32_t>(byteCount);
+    buffer.pAudioData = reinterpret_cast<const uint8_t*>(
+        info.sound->samples.data() +
+        static_cast<size_t>(startFrame) * info.sound->channels);
+    buffer.PlayBegin = 0;
+    buffer.PlayLength = remainingFrames;
+    buffer.LoopBegin = 0;
+    buffer.LoopLength = 0;
+    buffer.LoopCount = info.loop ? FAUDIO_LOOP_INFINITE : 0;
+    buffer.pContext = nullptr;
+
+    if (!isSuccessful(FAudioSourceVoice_SubmitSourceBuffer(info.voice, &buffer, nullptr)) ||
+        !isSuccessful(FAudioVoice_SetVolume(info.voice, info.volume, FAUDIO_COMMIT_NOW))) {
+        destroyVoice(info);
+        return false;
+    }
+
+    info.startFrame = startFrame;
+    info.finished = false;
+    if (startImmediately && !isSuccessful(
+            FAudioSourceVoice_Start(info.voice, 0, FAUDIO_COMMIT_NOW))) {
+        destroyVoice(info);
+        return false;
+    }
+    return true;
+}
+
+void AudioEngineImpl::destroyVoice(ChannelInfo& info)
+{
+    if (!info.voice)
+        return;
+
+    (void)FAudioSourceVoice_Stop(info.voice, 0, FAUDIO_COMMIT_NOW);
+    (void)FAudioSourceVoice_FlushSourceBuffers(info.voice);
+    FAudioVoice_DestroyVoice(info.voice);
+    info.voice = nullptr;
+}
+
+uint32_t AudioEngineImpl::currentFrame(const ChannelInfo& info) const
+{
+    if (!info.voice || !info.sound)
+        return info.startFrame;
+
+    FAudioVoiceState state = {};
+    FAudioSourceVoice_GetState(info.voice, &state, 0);
+    uint64_t frame = static_cast<uint64_t>(info.startFrame) + state.SamplesPlayed;
+    if (info.loop && info.sound->frames != 0)
+        frame %= info.sound->frames;
+    return static_cast<uint32_t>(
+        std::min<uint64_t>(frame, info.sound->frames));
+}
+
+int AudioEngineImpl::play2d(
+    const std::string& fileFullPath,
+    bool loop,
+    float volume)
+{
+    std::shared_ptr<DecodedSound> sound = loadSound(fileFullPath);
+    if (!sound)
+        return AudioEngine::INVALID_AUDIO_ID;
+
+    ChannelInfo info;
+    info.id = _nextAudioId++;
+    if (_nextAudioId <= 0)
+        _nextAudioId = 1;
+    info.path = fileFullPath;
+    info.sound = std::move(sound);
+    info.loop = loop;
+    info.volume = std::max(0.0f, std::min(1.0f, volume));
+
+    if (!createVoice(info, 0, true))
+        return AudioEngine::INVALID_AUDIO_ID;
+
+    const int id = info.id;
+    _channels.emplace(id, std::move(info));
+    return id;
+}
+
+void AudioEngineImpl::setVolume(int audioID, float volume)
+{
+    auto it = _channels.find(audioID);
+    if (it == _channels.end())
+        return;
+
+    ChannelInfo& info = it->second;
+    info.volume = std::max(0.0f, std::min(1.0f, volume));
+    if (info.voice)
+        (void)FAudioVoice_SetVolume(info.voice, info.volume, FAUDIO_COMMIT_NOW);
+}
+
+void AudioEngineImpl::setLoop(int audioID, bool loop)
+{
+    auto it = _channels.find(audioID);
+    if (it == _channels.end() || it->second.loop == loop)
+        return;
+
+    ChannelInfo& info = it->second;
+    const uint32_t frame = currentFrame(info);
+    const bool shouldResume = info.voice && !info.paused;
+    info.loop = loop;
+    if (frame >= info.sound->frames && loop)
+        (void)createVoice(info, 0, shouldResume);
+    else if (frame < info.sound->frames)
+        (void)createVoice(info, frame, shouldResume);
+}
+
+bool AudioEngineImpl::pause(int audioID)
+{
+    auto it = _channels.find(audioID);
+    if (it == _channels.end() || !it->second.voice)
+        return false;
+    if (!isSuccessful(FAudioSourceVoice_Stop(it->second.voice, 0, FAUDIO_COMMIT_NOW)))
+        return false;
+    it->second.paused = true;
+    return true;
+}
+
+bool AudioEngineImpl::resume(int audioID)
+{
+    auto it = _channels.find(audioID);
+    if (it == _channels.end() || !it->second.voice || it->second.finished)
+        return false;
+    if (!isSuccessful(FAudioSourceVoice_Start(it->second.voice, 0, FAUDIO_COMMIT_NOW)))
+        return false;
+    it->second.paused = false;
+    return true;
+}
+
+bool AudioEngineImpl::stop(int audioID)
+{
+    auto it = _channels.find(audioID);
+    if (it == _channels.end())
+        return false;
+    destroyVoice(it->second);
+    _channels.erase(it);
+    return true;
+}
+
+void AudioEngineImpl::stopAll()
+{
+    for (auto& pair : _channels)
+        destroyVoice(pair.second);
+    _channels.clear();
+}
+
+float AudioEngineImpl::getDuration(int audioID)
+{
+    auto it = _channels.find(audioID);
+    if (it == _channels.end() || !it->second.sound)
+        return AudioEngine::TIME_UNKNOWN;
+    return static_cast<float>(it->second.sound->frames) /
+        static_cast<float>(it->second.sound->sampleRate);
+}
+
+float AudioEngineImpl::getCurrentTime(int audioID)
+{
+    auto it = _channels.find(audioID);
+    if (it == _channels.end() || !it->second.sound)
+        return AudioEngine::TIME_UNKNOWN;
+
+    const uint32_t frame = currentFrame(it->second);
+    return static_cast<float>(frame) /
+        static_cast<float>(it->second.sound->sampleRate);
+}
+
+bool AudioEngineImpl::setCurrentTime(int audioID, float time)
+{
+    auto it = _channels.find(audioID);
+    if (it == _channels.end() || !it->second.sound ||
+        !std::isfinite(time) || time < 0.0f)
+        return false;
+
+    ChannelInfo& info = it->second;
+    const uint32_t frame = static_cast<uint32_t>(std::min<double>(
+        static_cast<double>(time) * info.sound->sampleRate,
+        static_cast<double>(info.sound->frames - 1)));
+    const bool shouldResume = info.voice && !info.paused;
+    return createVoice(info, frame, shouldResume);
+}
+
+void AudioEngineImpl::setFinishCallback(
+    int audioID,
+    const std::function<void(int, const std::string&)>& callback)
+{
+    auto it = _channels.find(audioID);
+    if (it != _channels.end())
+        it->second.callback = callback;
+}
+
+void AudioEngineImpl::uncache(const std::string& filePath)
+{
+    const std::string fullPath =
+        FileUtils::getInstance()->fullPathForFilename(filePath);
+    _sounds.erase(fullPath);
+}
+
+void AudioEngineImpl::uncacheAll()
+{
+    _sounds.clear();
+}
+
+int AudioEngineImpl::preload(
+    const std::string& filePath,
+    std::function<void(bool)> callback)
+{
+    const bool loaded = static_cast<bool>(loadSound(filePath));
+    if (callback)
+        callback(loaded);
+    return loaded ? 0 : AudioEngine::INVALID_AUDIO_ID;
+}
+
+void AudioEngineImpl::update(float)
+{
+    std::vector<std::pair<int, std::function<void(int, const std::string&)>>> finished;
+    for (auto& pair : _channels) {
+        ChannelInfo& info = pair.second;
+        if (!info.voice || info.paused || info.loop || info.finished)
+            continue;
+
+        FAudioVoiceState state = {};
+        FAudioSourceVoice_GetState(info.voice, &state, 0);
+        if (state.BuffersQueued == 0) {
+            destroyVoice(info);
+            info.finished = true;
+            if (info.callback)
+                finished.emplace_back(info.id, info.callback);
+        }
+    }
+
+    for (const auto& event : finished) {
+        auto it = _channels.find(event.first);
+        if (it != _channels.end())
+            event.second(event.first, it->second.path);
+    }
+}
+
+} // namespace experimental
+} // namespace cocos2d
