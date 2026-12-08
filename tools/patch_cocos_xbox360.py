@@ -594,8 +594,8 @@ def patch_audio_engine(path: Path) -> None:
     # with the portable win32/OpenAL decoder backend. Accept either pristine
     # upstream Cocos or the already-patched OpenWheels engine source.
     linux_backends = (
-        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n#include "audio/linux/AudioEngine-linux.h"',
-        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n#include "audio/win32/AudioEngine-win32.h"',
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n#include "audio/linux/AudioEngine-linux.h"',
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n#include "audio/win32/AudioEngine-win32.h"',
     )
     matches = [pattern for pattern in linux_backends if source.count(pattern) == 1]
     if len(matches) != 1:
@@ -606,8 +606,8 @@ def patch_audio_engine(path: Path) -> None:
         )
     source = source.replace(
         matches[0],
-        '#elif defined(OW_XBOX360)\\n'
-        '#include "platform/xbox360/XboxAudioEngine.h"\\n'
+        '#elif defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxAudioEngine.h"\n'
         + matches[0],
         1,
     )
