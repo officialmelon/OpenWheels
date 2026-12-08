@@ -81,6 +81,9 @@ target_compile_options(OpenWheelsXboxProbe PRIVATE
     -Wextra
     -Werror
 )
+target_include_directories(OpenWheelsXboxProbe PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+)
 target_link_libraries(OpenWheelsXboxProbe PRIVATE OpenWheelsBox2D)
 
 # A distinct title ID keeps this diagnostic executable's save namespace
