@@ -71,7 +71,6 @@ target_compile_options(OpenWheelsBox2D PRIVATE
 # Compile the controller provider against the same input abstraction used by the game.
 # It is an object-only target until the Cocos/XSDK platform runtime is brought together.
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
-    "${CMAKE_CURRENT_LIST_DIR}/../src/input/Gamepad.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxCocosRendererBridge.cpp"
 )
@@ -205,6 +204,15 @@ set(OW_XBOX_GAME_INCLUDE_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/../src/game"
     "${CMAKE_CURRENT_LIST_DIR}/../src/editor"
 )
+
+# Match the mobile game's bionic rand()/srand() sequence for reconstructed
+# gameplay code; the implementation is compiled from src/platform/compat.
+set(OW_XBOX_GAME_TUS ${OW_XBOX_GAME_SOURCES})
+list(FILTER OW_XBOX_GAME_TUS INCLUDE REGEX "/src/game/.*\\.cpp$")
+if(OW_XBOX_GAME_TUS)
+    set_source_files_properties(${OW_XBOX_GAME_TUS} PROPERTIES COMPILE_OPTIONS
+        "-include;${CMAKE_CURRENT_LIST_DIR}/../src/platform/compat/BionicRand.h")
+endif()
 
 add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/game_main.cpp"
