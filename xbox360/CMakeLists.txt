@@ -87,6 +87,8 @@ if(EXISTS "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp")
     add_library(OpenWheelsXboxCocosRenderer OBJECT
         "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp"
         "${OW_COCOS_ROOT}/cocos/renderer/CCTexture2D.cpp"
+        "${OW_COCOS_ROOT}/cocos/platform/CCGLView.cpp"
+        "${OW_COCOS_ROOT}/cocos/base/CCDirector.cpp"
     )
     target_include_directories(OpenWheelsXboxCocosRenderer PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/../src"
@@ -109,6 +111,48 @@ if(EXISTS "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp")
         -Wno-deprecated-declarations
     )
 endif()
+
+
+# Compile the application entry, Cocos view, custom DrawNode and Xbox storage
+# adapter against the same 3.17.2 headers. This is still an object-level
+# integration target until the remaining Cocos subsystems and audio backend
+# are ported and linked together.
+file(GLOB OW_XBOX_GAME_INCLUDE_DIRS LIST_DIRECTORIES true
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/*"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/editor/*"
+)
+list(FILTER OW_XBOX_GAME_INCLUDE_DIRS INCLUDE REGEX "/src/(game|editor)/[^/]+$")
+add_library(OpenWheelsXboxGameCore OBJECT
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxMain.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/app/AppDelegate.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/render/FFDrawNode.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/qol/BloodCompositor.cpp"
+)
+target_include_directories(OpenWheelsXboxGameCore PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/net"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/stubs"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform/linux"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/base"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/audio/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/extensions"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/external"
+    ${OW_XBOX_GAME_INCLUDE_DIRS}
+)
+target_compile_definitions(OpenWheelsXboxGameCore PRIVATE
+    LINUX=1
+    OW_XBOX360=1
+    OW_PLATFORM_XBOX360=1
+)
+target_compile_options(OpenWheelsXboxGameCore PRIVATE
+    -ffp-contract=off
+    -fno-fast-math
+    -Wno-deprecated-declarations
+)
 
 # The Cocos FileUtils adapter is intentionally not compiled under Cocos' Linux
 # platform macro: that macro pulls in the Linux OpenGL/GLEW header, which is not
