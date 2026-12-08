@@ -25,7 +25,7 @@ bool drawTriangles(
     if (!renderer::setBlendFunction(glBlendSource, glBlendDestination))
         return false;
 
-    if (texture == renderer::kInvalidTexture) {
+    if (texture == 0 || texture == renderer::kInvalidTexture) {
         static std::vector<renderer::SolidVertex> solid;
         solid.resize(vertexCount);
         for (uint32_t i = 0; i < vertexCount; ++i) {
