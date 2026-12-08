@@ -12,7 +12,6 @@
 #include "platform/xbox360/XboxFileUtils.h"
 #include "platform/xbox360/XboxGLView.h"
 #include "platform/xbox360/XboxSaveStore.h"
-#include "platform/xbox360/XboxGLView.h"
 #endif
 
 #include "sdkbox/PluginReview.h"
@@ -64,14 +63,8 @@ bool AppDelegate::applicationDidFinishLaunching()
 #if defined(OW_PLATFORM_XBOX360)
         glview = GLViewXSDK::create();
 #else
-#if defined(OW_PLATFORM_XBOX360)
-        glview = GLViewXSDK::create();
-#else
         glview = GLViewImpl::create("hwcpp");
 #endif
-#endif
-        if (!glview)
-            return false;
         if (!glview)
             return false;
         director->setOpenGLView(glview);
