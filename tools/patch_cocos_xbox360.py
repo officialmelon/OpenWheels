@@ -523,6 +523,20 @@ def patch_texture2d(path: Path) -> None:
 
 
 
+
+def patch_audio_engine(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n#include \\"audio/linux/AudioEngine-linux.h\\"",
+        "#if defined(OW_XBOX360)\\n"
+        "#include \\"platform/xbox360/XboxAudioEngine.h\\"\\n"
+        "#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n"
+        "#include \\"audio/linux/AudioEngine-linux.h\\"",
+        "Cocos AudioEngine XSDK backend",
+    )
+    path.write_text(source, encoding="utf-8")
+
 def patch_glview(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
@@ -592,14 +606,16 @@ def main() -> None:
     texture = cocos / "cocos/renderer/CCTexture2D.cpp"
     glview = cocos / "cocos/platform/CCGLView.cpp"
     director = cocos / "cocos/base/CCDirector.cpp"
-    required = (renderer, texture, glview, director)
+    audio = cocos / "cocos/audio/AudioEngine.cpp"
+    required = (renderer, texture, glview, director, audio)
     if not all(path.is_file() for path in required):
         raise SystemExit(f"not a Cocos2d-x source tree: {cocos}")
     patch_renderer(renderer)
     patch_texture2d(texture)
     patch_glview(glview)
     patch_director(director)
-    print("Applied XSDK/Xenos branches to Cocos Renderer, Texture2D, GLView and Director")
+    patch_audio_engine(audio)
+    print("Applied XSDK/Xenos renderer, view, director and FAudio audio-engine patches")
 
 
 if __name__ == "__main__":
