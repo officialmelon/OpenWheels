@@ -37,6 +37,7 @@ target_compile_options(OpenWheelsBox2D PRIVATE
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/input/Gamepad.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxCocosRendererBridge.cpp"
 )
 target_include_directories(OpenWheelsXboxPlatformAdapters PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../src"
