@@ -28,6 +28,33 @@ public:
         return storage::writablePath();
     }
 
+
+    std::string fullPathForFilename(const std::string& filename) const override
+    {
+        const std::string resolved =
+            cocos2d::FileUtils::fullPathForFilename(filename);
+        struct stat info = {};
+        if (stat(resolved.c_str(), &info) == 0 && S_ISREG(info.st_mode))
+            return resolved;
+
+        // The FAudio/XSDK backend decodes Ogg Vorbis. The asset preparation
+        // script converts music MP3s to same-stem OGG files; retain the
+        // original game-side MP3 path and resolve its OGG counterpart here.
+        const std::string extension = ".mp3";
+        if (filename.size() > extension.size() &&
+            filename.compare(filename.size() - extension.size(),
+                              extension.size(), extension) == 0) {
+            std::string oggName = filename;
+            oggName.replace(oggName.size() - extension.size(), extension.size(), ".ogg");
+            const std::string oggResolved =
+                cocos2d::FileUtils::fullPathForFilename(oggName);
+            if (stat(oggResolved.c_str(), &info) == 0 && S_ISREG(info.st_mode))
+                return oggResolved;
+        }
+
+        return resolved;
+    }
+
     bool isAbsolutePath(const std::string& path) const override
     {
         // Xbox drive paths are absolute to XSDK even though they do not begin
