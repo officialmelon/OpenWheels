@@ -126,6 +126,10 @@ bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor)
         case 0x0306: *result = XSDK_BLEND_DST_COLOR; return true;
         case 0x0307: *result = XSDK_BLEND_ONE_MINUS_DST_COLOR; return true;
         case 0x0308: *result = XSDK_BLEND_SRC_ALPHA_SATURATE; return true;
+        case 0x8001: *result = XSDK_BLEND_CONSTANT_COLOR; return true;
+        case 0x8002: *result = XSDK_BLEND_ONE_MINUS_CONSTANT_COLOR; return true;
+        case 0x8003: *result = XSDK_BLEND_CONSTANT_ALPHA; return true;
+        case 0x8004: *result = XSDK_BLEND_ONE_MINUS_CONSTANT_ALPHA; return true;
         default: return false;
         }
     };
