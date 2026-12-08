@@ -19,6 +19,8 @@
 #include "xsdk/splash.h"
 #include "xsdk/text.h"
 
+#include "platform/xbox360/XboxSaveStore.h"
+
 namespace {
 
 constexpr uint32_t kSplashMilliseconds = 1200;
@@ -164,7 +166,14 @@ bool run(uint32_t width, uint32_t height)
             "GPU presentation: active\n"
             "Text rendering: active\n"
             "Controller: active when connected\n"
-            "\n"
+            "Storage package: "
+        );
+        xsdk_text_draw(
+            48, 48 + 9 * 40, 2, 0xFFFFFFFFu,
+            openwheels::xbox360::storage::isMounted() ? "mounted" : "unavailable"
+        );
+        xsdk_text_draw(
+            48, 48 + 11 * 40, 2, 0xFFFFFFFFu,
             "Move the left stick to change the background.\n"
             "Hold A to test controller vibration.\n"
             "Press BACK to exit."
@@ -194,6 +203,13 @@ int main()
     if (!runBox2DCheck()) {
         xsdk_log_write("OpenWheelsXboxProbe: Box2D check failed");
         return 1;
+    }
+
+    // The current title ID owns this diagnostic save package. The final game
+    // will keep its own title ID and therefore its own persistent save space.
+    const bool storageMounted = openwheels::xbox360::storage::mount();
+    if (!storageMounted) {
+        xsdk_log_write("OpenWheelsXboxProbe: continuing without persistent storage");
     }
 
     // xsdk_splash_show owns the display temporarily and must run before the
@@ -266,6 +282,7 @@ int main()
         return 1;
     }
 
+    const bool storageFlushed = !storageMounted || openwheels::xbox360::storage::unmount();
     xsdk_log_write("OpenWheelsXboxProbe: stopped cleanly");
-    return ran ? 0 : 1;
+    return ran && storageFlushed ? 0 : 1;
 }
