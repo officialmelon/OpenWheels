@@ -83,6 +83,7 @@ target_include_directories(OpenWheelsXboxPlatformAdapters PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform/linux"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/base"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/external"
+    "/usr/include/freetype2"
 )
 target_compile_definitions(OpenWheelsXboxPlatformAdapters PRIVATE
     LINUX=1
