@@ -8,7 +8,6 @@
 #include "base/CCDirector.h"
 #include "base/CCScheduler.h"
 #include "platform/CCFileUtils.h"
-#include "platform/CCFileUtils.h"
 #include "platform/CCPlatformMacros.h"
 
 USING_NS_CC;
@@ -39,7 +38,10 @@ AudioEngineImpl::AudioEngineImpl()
 
 AudioEngineImpl::~AudioEngineImpl()
 {
-    Director::getInstance()->getScheduler()->unscheduleAllForTarget(this);
+    if (auto director = Director::getInstance()) {
+        if (director->getScheduler())
+            director->getScheduler()->unscheduleAllForTarget(this);
+    }
     stopAll();
 
     if (_audio) {
@@ -106,7 +108,7 @@ std::shared_ptr<AudioEngineImpl::DecodedSound> AudioEngineImpl::loadSound(
 
     Data encoded = FileUtils::getInstance()->getDataFromFile(fullPath);
     if (encoded.isNull() || encoded.getSize() == 0 ||
-        encoded.getSize() > static_cast<ssize_t>(std::numeric_limits<int>::max())) {
+        encoded.getSize() > static_cast<size_t>(std::numeric_limits<int>::max())) {
         CCLOGERROR("OpenWheels Xbox audio: unable to read %s", fullPath.c_str());
         return nullptr;
     }
