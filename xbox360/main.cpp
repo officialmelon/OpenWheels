@@ -357,14 +357,14 @@ int main()
     openwheels::xbox360::renderer::shutdown();
 
     status = xsdk_gpu_close();
-    if (!NT_SUCCESS(status)) {
+    const bool gpuClosed = NT_SUCCESS(status);
+    if (!gpuClosed) {
         xsdk_log_write(
             "OpenWheelsXboxProbe: xsdk_gpu_close failed: 0x%08X",
             static_cast<unsigned>(status));
-        return 1;
     }
 
     const bool storageFlushed = !storageMounted || openwheels::xbox360::storage::unmount();
-    xsdk_log_write("OpenWheelsXboxProbe: stopped cleanly");
-    return ran && storageFlushed ? 0 : 1;
+    xsdk_log_write("OpenWheelsXboxProbe: stopped");
+    return ran && gpuClosed && storageFlushed ? 0 : 1;
 }
