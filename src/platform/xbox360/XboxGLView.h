@@ -32,6 +32,7 @@ private:
     uint32_t _frameAddress;
     uint32_t _frameWidth;
     uint32_t _frameHeight;
+    bool _initialTargetCleared;
     bool _scissorEnabled;
     cocos2d::Rect _scissorRect;
 };
