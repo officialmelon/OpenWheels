@@ -8,8 +8,10 @@
 
 namespace openwheels { namespace xbox360 { namespace renderer {
 namespace {
-constexpr uint32_t kMaxVertices = 8192;
+constexpr uint32_t kMaxVertices = 65535;
+constexpr uint32_t kMaxIndices = 65535;
 constexpr uint32_t kVertexBufferBytes = kMaxVertices * sizeof(TexturedVertex);
+constexpr uint32_t kIndexBufferBytes = ((kMaxIndices * sizeof(uint16_t) + 3u) & ~3u);
 constexpr uint32_t kWaitTimeoutMilliseconds = 1000;
 constexpr uint32_t kTextureSlots = 32;
 const uint32_t kSolidStreamStrides[] = { sizeof(SolidVertex) };
@@ -28,6 +30,8 @@ XsdkShader g_solidVertexShader = {}, g_solidPixelShader = {};
 XsdkShader g_texturedVertexShader = {}, g_texturedPixelShader = {};
 XsdkBlendState g_alphaBlend = {};
 volatile uint32_t* g_vertices = nullptr;
+volatile uint32_t* g_indices = nullptr;
+uint32_t g_indexStaging[kIndexBufferBytes / sizeof(uint32_t)] = {};
 uint32_t g_lastFence = 0;
 bool g_initialized = false;
 float g_mvp[16] = {
@@ -62,6 +66,10 @@ void freeResources()
     if (g_vertices) {
         xsdk_gpu_free(g_vertices);
         g_vertices = nullptr;
+    }
+    if (g_indices) {
+        xsdk_gpu_free(g_indices);
+        g_indices = nullptr;
     }
     xsdk_shader_free(&g_texturedPixelShader);
     xsdk_shader_free(&g_texturedVertexShader);
@@ -111,8 +119,9 @@ bool initialize()
     }
 
     g_vertices = xsdk_gpu_alloc(kVertexBufferBytes);
-    if (!g_vertices) {
-        xsdk_log_write("OpenWheels: Xenos renderer vertex allocation failed");
+    g_indices = xsdk_gpu_alloc(kIndexBufferBytes);
+    if (!g_vertices || !g_indices) {
+        xsdk_log_write("OpenWheels: Xenos renderer buffer allocation failed");
         freeResources();
         return false;
     }
@@ -208,6 +217,56 @@ bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, ui
     xsdk_gpu_set_blend(&g_alphaBlend);
     xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), byteCount);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, vertexCount);
+    g_lastFence = xsdk_gpu_fence();
+    return true;
+}
+
+bool drawIndexedTexturedTriangles(
+    TextureId texture,
+    const TexturedVertex* vertices,
+    uint32_t vertexCount,
+    const uint16_t* indices,
+    uint32_t indexCount)
+{
+    if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots ||
+        vertices == nullptr || indices == nullptr || vertexCount == 0 ||
+        vertexCount > kMaxVertices || indexCount == 0 || indexCount > kMaxIndices ||
+        (indexCount % 3) != 0) {
+        return false;
+    }
+
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used)
+        return false;
+
+    for (uint32_t i = 0; i < indexCount; ++i) {
+        if (indices[i] >= vertexCount)
+            return false;
+    }
+
+    const uint32_t vertexBytes = vertexCount * sizeof(TexturedVertex);
+    if (!uploadVertices(vertices, vertexBytes))
+        return false;
+
+    const uint32_t indexBytes = indexCount * sizeof(uint16_t);
+    const uint32_t alignedIndexBytes = (indexBytes + 3u) & ~3u;
+    std::memset(g_indexStaging, 0, alignedIndexBytes);
+    std::memcpy(g_indexStaging, indices, indexBytes);
+    const uint32_t indexWords = alignedIndexBytes / sizeof(uint32_t);
+    for (uint32_t i = 0; i < indexWords; ++i)
+        g_indices[i] = g_indexStaging[i];
+    const uint32_t indexAddress = xsdk_gpu_address(g_indices);
+    xsdk_gpu_invalidate(indexAddress, alignedIndexBytes);
+
+    xsdk_gpu_set_shaders(&g_texturedVertexShader, &g_texturedPixelShader);
+    xsdk_built_shader_set_literals(&ow_textured_vert);
+    xsdk_built_shader_set_literals(&ow_textured_frag);
+    xsdk_gpu_set_vertex_constants(OW_TEXTURED_VERT_PUSH, g_mvp, OW_TEXTURED_VERT_PUSH_REGISTERS);
+    xsdk_gpu_set_texture(0, &record.texture, &record.sampler);
+    xsdk_gpu_set_blend(&g_alphaBlend);
+    xsdk_gpu_set_vertices(0, xsdk_gpu_address(g_vertices), vertexBytes);
+    xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, indexAddress, indexCount, false);
+
     g_lastFence = xsdk_gpu_fence();
     return true;
 }
