@@ -21,7 +21,7 @@ content.
 
 - Linux or Windows with WSL 2.
 - A built [xenosworks/xsdk](https://github.com/xenosworks/xsdk) checkout.
-- The xsdk PowerPC toolchain installed separately.
+- The xsdk PowerPC C/C++ toolchain installed separately.
 - CMake 3.25+, Ninja and Python 3.11+, as required by xsdk.
 - An RGH/JTAG Xbox 360 or another environment that can run unsigned XEX
   homebrew. A retail Xbox 360 cannot run these unsigned titles.
@@ -31,7 +31,8 @@ to build xsdk and install its toolchain. The paths below follow that guide.
 
 ## Build the bootstrap XEX
 
-From the OpenWheels repository root:
+From the OpenWheels repository root, assuming the SDK checkout and its
+PowerPC toolchain are already built:
 
 ```sh
 export XSDK_SDK="$HOME/xsdk"
@@ -55,10 +56,11 @@ The probe uses title ID `0x4F575850` (`OWXP`) so that this diagnostic
 title has a separate save namespace. Choose and verify a unique title ID
 before turning a future game build into a distributable title.
 
-The GitHub Actions workflow uses the same CMake build in the
-`ghcr.io/classicube/minimal-xsdk` image. It installs CMake and Ninja into
-that container, cross-compiles the probe and uploads the resulting XEX as an
-Actions artifact. This is a toolchain build check; it is not a hardware test.
+The GitHub Actions workflow checks out the xsdk source, builds its documented
+PowerPC C/C++ toolchain, builds `libxsdk.a` and the host shader compiler, then
+uses the same CMake cross-build and uploads the XEX as an Actions artifact.
+It uses a longer timeout because the C++ cross-toolchain is built from source.
+This validates the compiler/linker/packaging path; it is not a hardware test.
 
 ## Run and inspect
 
