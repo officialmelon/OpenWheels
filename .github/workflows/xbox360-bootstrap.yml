@@ -113,16 +113,17 @@ jobs:
 
       - name: Build glslang for XSDK shaders
         shell: bash
+        working-directory: glslang-xenon
         run: |
           set -euo pipefail
-          python3 glslang-xenon/update_glslang_sources.py
-          cmake -S glslang-xenon -B glslang-xenon/build -G Ninja \\
-            -DCMAKE_BUILD_TYPE=Release \\
-            -DENABLE_OPT=ON \\
-            -DSPIRV_SKIP_EXECUTABLES=ON \\
+          python3 update_glslang_sources.py
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_OPT=ON \
+            -DSPIRV_SKIP_EXECUTABLES=ON \
             -DGLSLANG_TESTS=OFF
-          cmake --build glslang-xenon/build --target glslang-standalone -j"$(nproc)"
-          install -D glslang-xenon/build/StandAlone/glslang "$RUNNER_TEMP/xsdk-gcc/bin/glslang"
+          cmake --build build --target glslang-standalone -j"$(nproc)"
+          install -D build/StandAlone/glslang "$RUNNER_TEMP/xsdk-gcc/bin/glslang"
           "$RUNNER_TEMP/xsdk-gcc/bin/glslang" --version
 
       - name: Configure OpenWheels Xbox bootstrap
