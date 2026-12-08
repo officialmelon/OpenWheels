@@ -216,6 +216,7 @@ endif()
 
 add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/game_main.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxApplication.cpp"
     ${OW_XBOX_GAME_SOURCES}
     "${OW_COCOS_ROOT}/cocos/audio/AudioEngine.cpp"
 )
