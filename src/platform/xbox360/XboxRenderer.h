@@ -6,6 +6,9 @@ struct TexturedVertex { float x, y, r, g, b, a, u, v; };
 typedef uint32_t TextureId;
 constexpr TextureId kInvalidTexture = 0;
 bool initialize();
+
+// Sets the column-major model-view-projection matrix applied by both shader variants.
+void setMvp(const float matrix[16]);
 TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes);
 void destroyTexture(TextureId texture);
 bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount);
