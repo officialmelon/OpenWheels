@@ -91,6 +91,48 @@ bool uploadVertices(const void* vertices, uint32_t byteCount)
 
 } // namespace
 
+bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor)
+{
+    const auto convert = [](uint32_t factor, uint32_t* result) -> bool {
+        switch (factor) {
+        case 0x0000: *result = XSDK_BLEND_ZERO; return true; // GL_ZERO
+        case 0x0001: *result = XSDK_BLEND_ONE; return true; // GL_ONE
+        case 0x0300: *result = XSDK_BLEND_SRC_COLOR; return true; // GL_SRC_COLOR
+        case 0x0301: *result = XSDK_BLEND_ONE_MINUS_SRC_COLOR; return true;
+        case 0x0302: *result = XSDK_BLEND_SRC_ALPHA; return true;
+        case 0x0303: *result = XSDK_BLEND_ONE_MINUS_SRC_ALPHA; return true;
+        case 0x0304: *result = XSDK_BLEND_DST_ALPHA; return true;
+        case 0x0305: *result = XSDK_BLEND_ONE_MINUS_DST_ALPHA; return true;
+        case 0x0306: *result = XSDK_BLEND_DST_COLOR; return true;
+        case 0x0307: *result = XSDK_BLEND_ONE_MINUS_DST_COLOR; return true;
+        case 0x0308: *result = XSDK_BLEND_SRC_ALPHA_SATURATE; return true;
+        default: return false;
+        }
+    };
+
+    uint32_t source = 0;
+    uint32_t destination = 0;
+    if (!convert(glSourceFactor, &source) || !convert(glDestinationFactor, &destination))
+        return false;
+
+    if (!g_initialized)
+        return false;
+
+    const uint32_t alphaSource = source == XSDK_BLEND_SRC_ALPHA_SATURATE ? XSDK_BLEND_ONE : source;
+    const XsdkBlend blend = {
+        source,
+        destination,
+        XSDK_BLEND_OP_ADD,
+        alphaSource,
+        destination,
+        XSDK_BLEND_OP_ADD,
+        XSDK_WRITE_ALL,
+        false
+    };
+    xsdk_gpu_blend_state(&g_alphaBlend, &blend);
+    return true;
+}
+
 bool initialize()
 {
     if (g_initialized) return true;
