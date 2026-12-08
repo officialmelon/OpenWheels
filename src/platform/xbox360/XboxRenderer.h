@@ -26,6 +26,11 @@ bool updateTextureRGBA(
     const uint8_t* rgba,
     uint32_t rowBytes);
 bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount);
+bool drawIndexedSolidTriangles(
+    const SolidVertex* vertices,
+    uint32_t vertexCount,
+    const uint16_t* indices,
+    uint32_t indexCount);
 bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, uint32_t vertexCount);
 
 // Submits Cocos-style indexed triangles. Indices are 16-bit and remain unchanged.
