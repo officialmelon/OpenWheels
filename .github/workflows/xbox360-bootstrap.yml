@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "xbox360/**"
+      - "src/**"
+      - "CMakeLists.txt"
       - "src/input/Gamepad.cpp"
       - "src/input/Gamepad.h"
       - "src/input/Tilt.h"
@@ -16,6 +18,8 @@ on:
   pull_request:
     paths:
       - "xbox360/**"
+      - "src/**"
+      - "CMakeLists.txt"
       - "src/input/Gamepad.cpp"
       - "src/input/Gamepad.h"
       - "src/input/Tilt.h"
