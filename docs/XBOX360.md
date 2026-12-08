@@ -14,6 +14,7 @@ The bootstrap exercises several real parts of the Xbox target:
 - controller polling through `XamInputGetState`;
 - controller vibration through `XamInputSetState`;
 - compilation of the game's XAM-backed controller provider, which maps all four XInput ports into OpenWheels' existing controller abstraction;
+- an XAM saved-game package adapter that mounts a title-specific `save:` drive and exposes `save:/OpenWheels/` as the writable path;
 - orderly GPU/presentation shutdown.
 
 It uses no Happy Wheels assets and does not redistribute any proprietary game
@@ -93,10 +94,12 @@ minimum, the following engineering work remains:
 | Shaders | Inventory the game's GLSL, compile with xost and rewrite unsupported shader constructs | Not started |
 | Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | XAM provider source added and included in the cross-build; compile verification pending, not linked into the Cocos runtime or tested on hardware |
 | Audio | Adapt Cocos AudioEngine to a supported Xbox audio implementation (for example, FAudio-xenon); verify OGG decoding and concurrent effects | Not started |
-| Storage | Implement Cocos FileUtils/UserDefault equivalents with Xbox paths and XAM save packages | Not started |
-| Physics | Build and link the modified Box2D sources; run the Xbox probe's fixed-step gravity/contact smoke test; then run the full campaign parity suite | Probe coverage added; hardware and campaign parity not validated |
+| Storage | Implement Cocos FileUtils/UserDefault equivalents with Xbox paths and XAM save packages | XAM save-package mount/flush adapter added and compiled in CI; not yet connected to Cocos FileUtils/UserDefault or tested on hardware |
+| Physics | Build and link the modified Box2D sources; run the Xbox probe's fixed-step gravity/contact smoke test; then run the full campaign parity suite | Box2D PowerPC compile passed in CI before the bootstrap's unrelated compile failure; alias-safe `b2IsValid` fix added; latest end-to-end run pending |
 | Assets and content | Define a user-supplied asset staging layout and load the required game data without committing proprietary assets | Not started |
 | Full game validation | Run campaign levels, editor features and supported online flows on actual hardware | Not started |
+
+The storage adapter lives at `src/platform/xbox360/XboxSaveStore.cpp`. It mounts an XAM saved-game package using the XSDK `XSDK_XAM_USER_NONE` account, creates `save:/OpenWheels/`, exposes that as the intended Cocos writable directory, and flushes/unmounts on normal shutdown. This code is compiled by the Xbox target and exercised by the diagnostic probe; it is not yet used by Cocos `FileUtils` or `UserDefault`, and the package operation still needs a console run.
 
 The controller provider lives at `src/platform/xbox360/XboxGamepad.cpp` and implements the same `openwheels::pad::installPlatformProvider()` contract as the existing desktop and Android providers. It maps all four XAM controller ports, analog sticks, triggers, face/shoulder buttons, D-pad, Guide, Back/Start and rumble. The bootstrap CMake project compiles this provider together with the shared `src/input/Gamepad.cpp` state core as an object-only target; successful cross-compilation is pending CI, and the provider is not running in-game until the Cocos application and platform lifecycle are integrated.
 
