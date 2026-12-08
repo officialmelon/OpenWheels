@@ -73,10 +73,10 @@ target_compile_options(OpenWheelsBox2D PRIVATE
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/input/Gamepad.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGLView.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxCocosRendererBridge.cpp"
 )
 target_include_directories(OpenWheelsXboxPlatformAdapters PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos"
@@ -156,12 +156,16 @@ add_library(OpenWheelsXboxAudio OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxAudioEngine.cpp"
 )
 target_include_directories(OpenWheelsXboxAudio PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/platform"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/base"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/cocos/audio/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/src"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/SDL-xenon/include"
 )
 target_compile_definitions(OpenWheelsXboxAudio PRIVATE
     LINUX=1
@@ -189,7 +193,6 @@ add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/game_main.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/app/AppDelegate.cpp"
     "${OW_COCOS_ROOT}/cocos/audio/AudioEngine.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxAudioEngine.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/render/FFDrawNode.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/level/TerrainNode.cpp"
@@ -197,6 +200,7 @@ add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/qol/BloodCompositor.cpp"
 )
 target_include_directories(OpenWheelsXboxGameCore PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
     "${CMAKE_CURRENT_LIST_DIR}/../src/net"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/stubs"
@@ -233,6 +237,7 @@ add_library(OpenWheelsXboxCocosPlatform OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
 )
 target_include_directories(OpenWheelsXboxCocosPlatform PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
     "${OW_COCOS_ROOT}"
     "${OW_COCOS_ROOT}/cocos"
@@ -263,6 +268,7 @@ add_library(OpenWheelsXboxApp OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/app/AppDelegate.cpp"
 )
 target_include_directories(OpenWheelsXboxApp PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/stubs"
     ${OW_XBOX_GAME_DIRS}
@@ -290,6 +296,7 @@ target_compile_options(OpenWheelsXboxApp PRIVATE
 # the full game source set once the remaining engine backends are available.
 add_library(OpenWheelsXboxGameEntry OBJECT game_main.cpp)
 target_include_directories(OpenWheelsXboxGameEntry PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
     "${CMAKE_CURRENT_LIST_DIR}/../src/game/app"
     "${OW_COCOS_ROOT}"
