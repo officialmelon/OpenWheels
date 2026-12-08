@@ -93,6 +93,7 @@ endif()
 
 add_executable(OpenWheelsXboxProbe
     main.cpp
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxRenderer.cpp"
 )
 
 target_compile_options(OpenWheelsXboxProbe PRIVATE
