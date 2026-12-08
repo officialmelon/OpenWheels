@@ -590,14 +590,26 @@ def patch_configuration(path: Path) -> None:
 
 def patch_audio_engine(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
-    source = replace_once(
-        source,
-        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n#include "audio/linux/AudioEngine-linux.h"',
-        '#elif defined(OW_XBOX360)\n'
-        '#include "platform/xbox360/XboxAudioEngine.h"\n'
-        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n'
-        '#include "audio/linux/AudioEngine-linux.h"',
-        "Cocos AudioEngine XSDK backend",
+    # OpenWheels' desktop engine patch replaces the stock Linux/FMOD backend
+    # with the portable win32/OpenAL decoder backend. Accept either pristine
+    # upstream Cocos or the already-patched OpenWheels engine source.
+    linux_backends = (
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n#include "audio/linux/AudioEngine-linux.h"',
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\\n#include "audio/win32/AudioEngine-win32.h"',
+    )
+    matches = [pattern for pattern in linux_backends if source.count(pattern) == 1]
+    if len(matches) != 1:
+        counts = [source.count(pattern) for pattern in linux_backends]
+        raise RuntimeError(
+            "Cocos AudioEngine XSDK backend: expected one Linux backend "
+            f"(linux counts: {counts})"
+        )
+    source = source.replace(
+        matches[0],
+        '#elif defined(OW_XBOX360)\\n'
+        '#include "platform/xbox360/XboxAudioEngine.h"\\n'
+        + matches[0],
+        1,
     )
     path.write_text(source, encoding="utf-8")
 
