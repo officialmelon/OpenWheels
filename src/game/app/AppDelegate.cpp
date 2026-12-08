@@ -3,6 +3,9 @@
 #include "IAPController.h"
 #include "PrivacyPolicyScene.h"
 #include "Settings.h"
+#if defined(OW_PLATFORM_XBOX360)
+#include "audio/include/AudioEngine.h"
+#endif
 #include "qol/QoL.h"  // QOL (PC addition)
 #include "qol/ColorFilter.h"
 #include "input/Gamepad.h"  // PAD (PC addition)
@@ -28,6 +31,8 @@ AppDelegate::~AppDelegate()
 {
     net::stopLevelSharing();  // NET (PC addition): joins the network thread
 #if defined(OW_PLATFORM_XBOX360)
+    // Stop audio workers and voices while storage and FileUtils are still alive.
+    experimental::AudioEngine::end();
     // Flush UserDefault while the save package and FileUtils delegate are still alive.
     UserDefault::destroyInstance();
     FileUtils::destroyInstance();
