@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "FAudio.h"
-#include "stb_vorbis.h"
 #include "audio/include/AudioEngine.h"
 #include "base/CCRef.h"
 
