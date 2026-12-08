@@ -16,6 +16,15 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #pragma comment(lib, "ws2_32.lib")
+#elif defined(OW_PLATFORM_XBOX360)
+#include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #else
 #include <arpa/inet.h>
 #include <cerrno>
@@ -120,8 +129,8 @@ std::vector<Interface> ipv4Interfaces() {
         }
     }
     closesocket(s);
-#elif defined(__APPLE__)
-    // macOS / iOS (PC addition): BSD's SIOCGIFCONF records are variable-length; use getifaddrs.
+#elif defined(__APPLE__) || defined(OW_PLATFORM_XBOX360)
+    // macOS / iOS and XSDK: getifaddrs avoids platform-specific SIOCGIFCONF/ioctl layouts.
     struct ifaddrs* list = nullptr;
     if (getifaddrs(&list) != 0) return result;
     for (struct ifaddrs* a = list; a; a = a->ifa_next) {
@@ -202,6 +211,8 @@ std::string deviceName() {
         }
     }
     return "PC";
+#elif defined(OW_PLATFORM_XBOX360)
+    return "Xbox 360";
 #elif defined(__ANDROID__)
     char model[PROP_VALUE_MAX] = {0};
     char maker[PROP_VALUE_MAX] = {0};
