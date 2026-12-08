@@ -50,11 +50,17 @@ target_compile_options(OpenWheelsXboxPlatformAdapters PRIVATE
     -fno-fast-math
 )
 
-# The Cocos2d-x checkout is supplied by the developer or the CI checkout step.
-# Compile the Xbox FileUtils delegate against the real 3.17.2 headers when it
-# is available; the isolated bootstrap remains buildable without the engine.
-set(OW_COCOS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x")
-if(EXISTS "${OW_COCOS_ROOT}/cocos/platform/CCFileUtils.h")
+# The Cocos FileUtils adapter is intentionally not compiled under Cocos' Linux
+# platform macro: that macro pulls in the Linux OpenGL/GLEW header, which is not
+# an Xbox platform implementation. Enable this only from a future Cocos/Xenos
+# platform build after the engine's platform headers have been patched.
+option(OW_XBOX_COMPILE_COCOS_FILEUTILS
+    "Compile Xbox FileUtils when a patched Cocos/Xenos platform header is available" OFF)
+if(OW_XBOX_COMPILE_COCOS_FILEUTILS)
+    set(OW_COCOS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x")
+    if(NOT EXISTS "${OW_COCOS_ROOT}/cocos/platform/CCFileUtils.h")
+        message(FATAL_ERROR "OW_XBOX_COMPILE_COCOS_FILEUTILS requires Cocos2d-x 3.17.2")
+    endif()
     add_library(OpenWheelsXboxCocosFileUtils OBJECT
         "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
     )
@@ -63,13 +69,10 @@ if(EXISTS "${OW_COCOS_ROOT}/cocos/platform/CCFileUtils.h")
         "${OW_COCOS_ROOT}/cocos"
         "${OW_COCOS_ROOT}/external"
     )
-    target_compile_definitions(OpenWheelsXboxCocosFileUtils PRIVATE LINUX=1)
     target_compile_options(OpenWheelsXboxCocosFileUtils PRIVATE
         -ffp-contract=off
         -fno-fast-math
     )
-else()
-    message(STATUS "Cocos2d-x 3.17.2 not present: skipping Xbox FileUtils compile probe")
 endif()
 
 add_executable(OpenWheelsXboxProbe
