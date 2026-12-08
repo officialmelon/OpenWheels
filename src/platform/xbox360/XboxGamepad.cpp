@@ -1,6 +1,5 @@
 // Xbox 360 controller provider for OpenWheels' platform-neutral pad layer.
 #include "input/Gamepad.h"
-#include "input/Tilt.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -132,12 +131,4 @@ void installPlatformProvider()
 
 } // namespace pad
 
-namespace tilt {
-
-// The Xbox controller has no motion sensor exposed by XAM.
-void enableSensor(bool)
-{
-}
-
-} // namespace tilt
 } // namespace openwheels
