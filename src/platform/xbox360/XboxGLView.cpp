@@ -24,6 +24,7 @@ GLViewXSDK::GLViewXSDK()
     , _frameAddress(0)
     , _frameWidth(1280)
     , _frameHeight(720)
+    , _initialTargetCleared(false)
     , _scissorEnabled(false)
     , _scissorRect(0.0f, 0.0f, 1280.0f, 720.0f)
 {
@@ -106,12 +107,11 @@ void GLViewXSDK::pollEvents()
     // with an opaque black clear before Cocos writes its first scene frame.
     // The following present_end resolves the completed scene into the same
     // display buffer, so this initialization is not a separate visible frame.
-    static bool initialTargetCleared = false;
-    if (!initialTargetCleared) {
+    if (!_initialTargetCleared) {
         xsdk_gpu_resolve(
             _frameAddress, _frameWidth, _frameHeight, 0xFF000000u);
         xsdk_gpu_set_target(_frameWidth, _frameHeight);
-        initialTargetCleared = true;
+        _initialTargetCleared = true;
     }
 
     openwheels::xbox360::renderer::setScissorRect(0, 0, _frameWidth, _frameHeight);
