@@ -110,6 +110,12 @@ target_link_libraries(OpenWheelsXboxProbe PRIVATE OpenWheelsBox2D)
 
 # A distinct title ID keeps this diagnostic executable's save namespace
 # separate from any future OpenWheels game title.
+# Compile the first Xenos-backed 2D primitive shaders used by the renderer bring-up.
+xsdk_add_shaders(OpenWheelsXboxProbe
+    ow_quad.vert
+    ow_quad.frag
+)
+
 xsdk_add_xex(OpenWheelsXboxProbe
     TITLE_ID 0x4F575850
     NAME "OpenWheels Xbox Probe"
