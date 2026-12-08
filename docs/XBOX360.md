@@ -13,6 +13,7 @@ The bootstrap exercises several real parts of the Xbox target:
 - text rendering through `xsdk_text_*`;
 - controller polling through `XamInputGetState`;
 - controller vibration through `XamInputSetState`;
+- compilation of the game's XAM-backed controller provider, which maps all four XInput ports into OpenWheels' existing controller abstraction;
 - orderly GPU/presentation shutdown.
 
 It uses no Happy Wheels assets and does not redistribute any proprietary game
@@ -90,12 +91,14 @@ minimum, the following engineering work remains:
 | Cocos platform layer | Implement the platform application, file utilities, writable paths, system services and lifecycle required by Cocos | Not started |
 | Renderer | Implement a Cocos renderer backed by xsdk's Xenos GPU API; support sprites, batching, geometry, blending, textures and render targets | Not started |
 | Shaders | Inventory the game's GLSL, compile with xost and rewrite unsupported shader constructs | Not started |
-| Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | Not started |
+| Input | Map the controller to gameplay and menus; provide a virtual pointer/touch adapter for touchscreen-oriented UI | XAM provider source added and cross-compiled; not yet linked into the Cocos runtime or tested on hardware |
 | Audio | Adapt Cocos AudioEngine to a supported Xbox audio implementation (for example, FAudio-xenon); verify OGG decoding and concurrent effects | Not started |
 | Storage | Implement Cocos FileUtils/UserDefault equivalents with Xbox paths and XAM save packages | Not started |
 | Physics | Build and link the modified Box2D sources; run the Xbox probe's fixed-step gravity/contact smoke test; then run the full campaign parity suite | Probe coverage added; hardware and campaign parity not validated |
 | Assets and content | Define a user-supplied asset staging layout and load the required game data without committing proprietary assets | Not started |
 | Full game validation | Run campaign levels, editor features and supported online flows on actual hardware | Not started |
+
+The controller provider lives at `src/platform/xbox360/XboxGamepad.cpp` and implements the same `openwheels::pad::installPlatformProvider()` contract as the existing desktop and Android providers. It maps all four XAM controller ports, analog sticks, triggers, face/shoulder buttons, D-pad, Guide, Back/Start and rumble. The bootstrap CMake project compiles this file as an object-only target; it deliberately does not claim the provider is running in-game until the Cocos application and platform lifecycle are integrated.
 
 The standalone project is kept separate from the root CMake build so that
 Windows, Linux, macOS, Android and iOS configurations are not affected by
