@@ -17,6 +17,32 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old, new, 1)
 
 
+def wrap_xbox_function(
+    source: str,
+    signature: str,
+    next_signature: str,
+    xbox_body: str,
+    label: str,
+) -> str:
+    """Keep a Cocos function for desktop while replacing its GL body on Xbox."""
+    if source.count(signature) != 1:
+        raise RuntimeError(f"{label}: expected one function signature")
+    start = source.find(signature)
+    end = source.find(next_signature, start + len(signature))
+    if end < 0:
+        raise RuntimeError(f"{label}: next function boundary not found")
+    original = source[start:end]
+    replacement = (
+        signature
+        + "#if defined(OW_XBOX360)\n"
+        + xbox_body
+        + "#else\n"
+        + original[len(signature):]
+        + "#endif\n\n"
+    )
+    return source[:start] + replacement + source[end:]
+
+
 def patch_renderer(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
 
@@ -680,6 +706,100 @@ def patch_director(path: Path) -> None:
 
 
 
+
+
+def patch_camera(cocos: Path) -> None:
+    """Keep Cocos' default 2D camera but remove its OpenGL viewport/FBO work.
+
+    Xbox GLView presents a fixed full-screen Xenos target. The renderer bridge
+    already applies the Director projection matrix, and render targets are not
+    supported yet, so the legacy GL camera state changes must not execute.
+    """
+    camera = cocos / "cocos/2d/CCCamera.cpp"
+    source = camera.read_text(encoding="utf-8")
+    camera_functions = [
+        (
+            "void Camera::clearBackground()\n{\n",
+            "void Camera::setFrameBufferObject",
+            "    // Xenos presentation clears the fixed 2D target to opaque black.\n",
+            "Camera::clearBackground Xenos",
+        ),
+        (
+            "void Camera::apply()\n{\n",
+            "void Camera::applyFrameBufferObject",
+            "    _viewProjectionUpdated = _transformUpdated;\n",
+            "Camera::apply Xenos",
+        ),
+        (
+            "void Camera::applyFrameBufferObject()\n{\n",
+            "void Camera::applyViewport",
+            "    // RenderTexture/FBO cameras are not supported on this target.\n",
+            "Camera::applyFrameBufferObject Xenos",
+        ),
+        (
+            "void Camera::applyViewport()\n{\n",
+            "void Camera::setViewport",
+            "    // The XSDK GLView is a fixed 1280x720 full-screen target.\n",
+            "Camera::applyViewport Xenos",
+        ),
+        (
+            "void Camera::restore()\n{\n",
+            "void Camera::restoreFrameBufferObject",
+            "    // No GL viewport or render target state was changed.\n",
+            "Camera::restore Xenos",
+        ),
+        (
+            "void Camera::restoreFrameBufferObject()\n{\n",
+            "void Camera::restoreViewport",
+            "    // RenderTexture/FBO cameras are not supported on this target.\n",
+            "Camera::restoreFrameBufferObject Xenos",
+        ),
+        (
+            "void Camera::restoreViewport()\n{\n",
+            "int Camera::getRenderOrder",
+            "    // The Xenos viewport remains the fixed full-screen target.\n",
+            "Camera::restoreViewport Xenos",
+        ),
+    ]
+    for signature, next_signature, xbox_body, label in camera_functions:
+        source = wrap_xbox_function(
+            source, signature, next_signature, xbox_body, label
+        )
+    camera.write_text(source, encoding="utf-8")
+
+    # Depth and skybox brushes issue OpenGL draw/state commands. OpenWheels is
+    # a 2D title; its fixed Xenos target owns the clear and the Cocos triangle
+    # bridge owns all scene draws.
+    brushes = cocos / "cocos/2d/CCCameraBackgroundBrush.cpp"
+    source = brushes.read_text(encoding="utf-8")
+    brush_functions = [
+        (
+            "void CameraBackgroundDepthBrush::drawBackground(Camera* /*camera*/)\n{\n",
+            "CameraBackgroundColorBrush::CameraBackgroundColorBrush",
+            "    // No depth/stencil buffer exists in the initial 2D Xenos renderer.\n",
+            "CameraBackgroundDepthBrush Xenos",
+        ),
+        (
+            "void CameraBackgroundColorBrush::drawBackground(Camera* camera)\n{\n",
+            "void CameraBackgroundColorBrush::setColor",
+            "    (void)camera;\n"
+            "    // The Xenos GLView performs the opaque-black frame clear.\n",
+            "CameraBackgroundColorBrush Xenos",
+        ),
+        (
+            "void CameraBackgroundSkyBoxBrush::drawBackground(Camera* camera)\n{\n",
+            "bool CameraBackgroundSkyBoxBrush::init",
+            "    (void)camera;\n"
+            "    // Skyboxes require the 3D OpenGL path, not present on Xbox.\n",
+            "CameraBackgroundSkyBoxBrush Xenos",
+        ),
+    ]
+    for signature, next_signature, xbox_body, label in brush_functions:
+        source = wrap_xbox_function(
+            source, signature, next_signature, xbox_body, label
+        )
+    brushes.write_text(source, encoding="utf-8")
+
 def patch_engine_platform(cocos: Path) -> None:
     """Teach pinned Cocos 3.17.2 to build its engine library for XSDK.
 
@@ -1049,7 +1169,9 @@ def main() -> None:
     director = cocos / "cocos/base/CCDirector.cpp"
     audio = cocos / "cocos/audio/AudioEngine.cpp"
     configuration = cocos / "cocos/base/CCConfiguration.cpp"
-    required = (renderer, texture, glview, director, audio, configuration)
+    camera = cocos / "cocos/2d/CCCamera.cpp"
+    camera_brush = cocos / "cocos/2d/CCCameraBackgroundBrush.cpp"
+    required = (renderer, texture, glview, director, audio, configuration, camera, camera_brush)
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
@@ -1067,8 +1189,9 @@ def main() -> None:
     patch_director(director)
     patch_configuration(configuration)
     patch_audio_engine(audio)
+    patch_camera(cocos)
     patch_engine_platform(cocos)
-    print("Applied XSDK/Xenos renderer, Cocos engine platform, capability, view, director and audio patches")
+    print("Applied XSDK/Xenos renderer, Cocos 2D camera, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
