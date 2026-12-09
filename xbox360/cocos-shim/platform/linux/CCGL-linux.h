@@ -144,6 +144,7 @@ typedef void GLvoid;
 #define GL_VERSION 0x1F02
 #define GL_EXTENSIONS 0x1F03
 #define GL_MAX_TEXTURE_SIZE 0x0D33
+#define GL_MAX_VERTEX_ATTRIBS 0x8869
 #define GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS 0x8B4D
 
 
@@ -174,6 +175,7 @@ typedef void GLvoid;
 #define GL_TEXTURE0 0x84C0
 #define GL_TEXTURE1 0x84C1
 #define GL_TEXTURE_CUBE_MAP 0x8513
+#define GL_TEXTURE_CUBE_MAP_POSITIVE_X 0x8515
 #define GL_VERTEX_SHADER 0x8B31
 
 #ifdef __cplusplus
@@ -206,6 +208,7 @@ static inline void glTexImage2D(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, G
 static inline void glTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const GLvoid*) {}
 static inline void glGenerateMipmap(GLenum) {}
 static inline void glGenBuffers(GLsizei count, GLuint* buffers) { if (buffers) for (GLsizei i = 0; i < count; ++i) buffers[i] = 0; }
+static inline GLboolean glIsBuffer(GLuint) { return GL_FALSE; }
 static inline void glDeleteBuffers(GLsizei, const GLuint*) {}
 static inline void glBindBuffer(GLenum, GLuint) {}
 static inline void glBufferData(GLenum, GLsizeiptr, const GLvoid*, GLenum) {}
