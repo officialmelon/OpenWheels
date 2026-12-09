@@ -38,6 +38,19 @@ typedef void GLvoid;
 #define GL_DEPTH24_STENCIL8 0x88F0
 #endif
 
+// Framebuffer/renderbuffer enums are present for Cocos compile compatibility.
+// The Xbox Xenos backend does not implement GL render targets yet.
+#define GL_RGBA4 0x8056
+#define GL_RENDERBUFFER 0x8D41
+#define GL_RENDERBUFFER_BINDING 0x8CA7
+#define GL_FRAMEBUFFER 0x8D40
+#define GL_FRAMEBUFFER_BINDING 0x8CA6
+#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
+#define GL_FRAMEBUFFER_UNSUPPORTED 0x8CDD
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#define GL_DEPTH_ATTACHMENT 0x8D00
+#define GL_STENCIL_ATTACHMENT 0x8D20
+
 // Fixed-function constants retained by Cocos headers. They are data values only;
 // the Xbox runtime maps the supported subset through XboxRenderer.
 #define GL_ZERO 0
@@ -207,6 +220,17 @@ static inline void glCompressedTexImage2D(GLenum, GLint, GLenum, GLsizei, GLsize
 static inline void glTexImage2D(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const GLvoid*) {}
 static inline void glTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const GLvoid*) {}
 static inline void glGenerateMipmap(GLenum) {}
+static inline void glGenRenderbuffers(GLsizei count, GLuint* renderbuffers) { if (renderbuffers) for (GLsizei i = 0; i < count; ++i) renderbuffers[i] = 0; }
+static inline GLboolean glIsRenderbuffer(GLuint) { return GL_FALSE; }
+static inline void glDeleteRenderbuffers(GLsizei, const GLuint*) {}
+static inline void glBindRenderbuffer(GLenum, GLuint) {}
+static inline void glRenderbufferStorage(GLenum, GLenum, GLsizei, GLsizei) {}
+static inline void glGenFramebuffers(GLsizei count, GLuint* framebuffers) { if (framebuffers) for (GLsizei i = 0; i < count; ++i) framebuffers[i] = 0; }
+static inline void glDeleteFramebuffers(GLsizei, const GLuint*) {}
+static inline void glBindFramebuffer(GLenum, GLuint) {}
+static inline void glFramebufferTexture2D(GLenum, GLenum, GLenum, GLuint, GLint) {}
+static inline void glFramebufferRenderbuffer(GLenum, GLenum, GLenum, GLuint) {}
+static inline GLenum glCheckFramebufferStatus(GLenum) { return GL_FRAMEBUFFER_UNSUPPORTED; }
 static inline void glGenBuffers(GLsizei count, GLuint* buffers) { if (buffers) for (GLsizei i = 0; i < count; ++i) buffers[i] = 0; }
 static inline GLboolean glIsBuffer(GLuint) { return GL_FALSE; }
 static inline void glDeleteBuffers(GLsizei, const GLuint*) {}
