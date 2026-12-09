@@ -839,8 +839,8 @@ def patch_clipping_rectangle(cocos: Path) -> None:
     source = ui_layout.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        '#include "platform/CCGLView.h"\n',
-        '#include "platform/CCGLView.h"\n'
+        '#include "base/CCDirector.h"\n',
+        '#include "base/CCDirector.h"\n'
         '#if defined(OW_XBOX360)\n'
         '#include "platform/xbox360/XboxGLView.h"\n'
         '#endif\n',
