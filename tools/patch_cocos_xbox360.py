@@ -807,19 +807,19 @@ def patch_utils(cocos: Path) -> None:
     )
     source = wrap_xbox_function(
         source,
-        "void onCaptureScreen(const std::function<void(bool, const std::string&)>& afterCaptured, const std::string& filename)\\n{\\n",
-        "/*\\n * Capture screen interface",
-        "    (void)filename;\\n"
-        "    if (afterCaptured) afterCaptured(false, filename);\\n",
+        "void onCaptureScreen(const std::function<void(bool, const std::string&)>& afterCaptured, const std::string& filename)\n{\n",
+        "/*\n * Capture screen interface",
+        "    (void)filename;\n"
+        "    if (afterCaptured) afterCaptured(false, filename);\n",
         "Xbox screen capture reports unsupported without Xenos readback",
     )
     source = wrap_xbox_function(
         source,
-        "Image* captureNode(Node* startNode, float scale)\\n{\\n",
+        "Image* captureNode(Node* startNode, float scale)\n{\n",
         "std::vector<Node*> findChildren",
-        "    (void)startNode;\\n"
-        "    (void)scale;\\n"
-        "    return nullptr;\\n",
+        "    (void)startNode;\n"
+        "    (void)scale;\n"
+        "    return nullptr;\n",
         "Xbox node capture reports unsupported without render targets",
     )
     path.write_text(source, encoding="utf-8")
