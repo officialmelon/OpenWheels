@@ -931,7 +931,7 @@ def patch_engine_platform(cocos: Path) -> None:
         "    add_subdirectory(unzip)\n"
         "    add_library(ext_box2d INTERFACE)\n"
         '    target_include_directories(ext_box2d INTERFACE "' + "$" + '{OW_BOX2D_ROOT}")\n'
-        "    target_link_libraries(ext_unzip PUBLIC zlibstatic)\n"
+
         "    target_link_libraries(external INTERFACE\n"
         "        ext_tinyxml2 ext_xxhash ext_xxtea ext_clipper\n"
         "        ext_edtaa3func ext_convertUTF ext_poly2tri ext_md5 ext_unzip\n"
@@ -946,6 +946,22 @@ def patch_engine_platform(cocos: Path) -> None:
         "Cocos Xbox source-only external dependencies",
     )
     external_cmake.write_text(source, encoding="utf-8")
+
+    # Link zlib from inside ext_unzip's own directory. CMake disallows the
+    # parent external directory from modifying a child-created target unless
+    # CMP0079 is enabled globally; keeping ownership local avoids that policy.
+    unzip_cmake = cocos / "external/unzip/CMakeLists.txt"
+    source = unzip_cmake.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "target_include_directories(${target_name} PUBLIC .)\n",
+        "target_include_directories(${target_name} PUBLIC .)\n"
+        "if(OW_XBOX360)\n"
+        "    target_link_libraries(${target_name} PRIVATE zlibstatic)\n"
+        "endif()\n",
+        "Cocos Xbox unzip zlib link",
+    )
+    unzip_cmake.write_text(source, encoding="utf-8")
 
     # The Linux text rasterizer is usable with packaged fonts, but X11 and
     # Fontconfig are desktop services that do not exist on an Xbox console.
