@@ -20,6 +20,7 @@ public:
     void pollEvents() override;
     bool windowShouldClose() override;
     void setScissorInPoints(float x, float y, float width, float height) override;
+    void disableScissor();
     bool isScissorEnabled() override;
     cocos2d::Rect getScissorRect() const override;
 
