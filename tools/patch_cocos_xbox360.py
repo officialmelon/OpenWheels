@@ -954,7 +954,7 @@ def patch_gl_programs(cocos: Path) -> None:
             "    _program = 1;\n"
             "    _vertShader = 0;\n"
             "    _fragShader = 0;\n"
-            "    std::memset(_builtInUniforms, 0, sizeof(_builtInUniforms));\n"
+            "    memset(_builtInUniforms, 0, sizeof(_builtInUniforms));\n"
             "    _userUniforms.clear();\n"
             "    _vertexAttribs.clear();\n"
             "    clearHashUniforms();\n"
@@ -1019,7 +1019,7 @@ def patch_gl_programs(cocos: Path) -> None:
             "    _program = 0;\n"
             "    _vertShader = 0;\n"
             "    _fragShader = 0;\n"
-            "    std::memset(_builtInUniforms, 0, sizeof(_builtInUniforms));\n"
+            "    memset(_builtInUniforms, 0, sizeof(_builtInUniforms));\n"
             "    _userUniforms.clear();\n"
             "    _vertexAttribs.clear();\n"
             "    clearHashUniforms();\n",
