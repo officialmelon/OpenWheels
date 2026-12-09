@@ -728,7 +728,7 @@ def patch_console(cocos: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        "#include <sys/un.h>\\n",
+        "#include <sys/un.h>" + chr(10),
         "",
         "CCConsole unused Unix-domain socket include",
     )
