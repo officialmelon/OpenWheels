@@ -810,7 +810,21 @@ def patch_camera(cocos: Path) -> None:
 
 
 def patch_clipping_rectangle(cocos: Path) -> None:
-    """Route Cocos clipping-node teardown to the native Xenos scissor state."""
+    """Route Cocos clipping-node teardown to native Xenos scissor state."""
+    header_path = cocos / "cocos/2d/CCClippingRectangleNode.h"
+    header = header_path.read_text(encoding="utf-8")
+    header = replace_once(
+        header,
+        "    bool _clippingEnabled;\n",
+        "    bool _clippingEnabled;\n"
+        "#if defined(OW_XBOX360)\n"
+        "    bool _xboxOldScissorEnabled;\n"
+        "    Rect _xboxOldScissorRect;\n"
+        "#endif\n",
+        "Xbox clipping rectangle saved parent state",
+    )
+    header_path.write_text(header, encoding="utf-8")
+
     source_path = cocos / "cocos/2d/CCClippingRectangleNode.cpp"
     source = source_path.read_text(encoding="utf-8")
     source = replace_once(
@@ -824,14 +838,49 @@ def patch_clipping_rectangle(cocos: Path) -> None:
     )
     source = wrap_xbox_function(
         source,
+        "void ClippingRectangleNode::onBeforeVisitScissor()\n{\n",
+        "void ClippingRectangleNode::onAfterVisitScissor",
+        "    if (_clippingEnabled) {\n"
+        "        auto glView = static_cast<GLViewXSDK*>(Director::getInstance()->getOpenGLView());\n"
+        "        if (glView) {\n"
+        "            _xboxOldScissorEnabled = glView->isScissorEnabled();\n"
+        "            _xboxOldScissorRect = glView->getScissorRect();\n"
+        "            float scaleX = _scaleX;\n"
+        "            float scaleY = _scaleY;\n"
+        "            Node *parent = this->getParent();\n"
+        "            while (parent) {\n"
+        "                scaleX *= parent->getScaleX();\n"
+        "                scaleY *= parent->getScaleY();\n"
+        "                parent = parent->getParent();\n"
+        "            }\n"
+        "            const Point pos = convertToWorldSpace(Point(\n"
+        "                _clippingRegion.origin.x, _clippingRegion.origin.y));\n"
+        "            glView->setScissorInPoints(pos.x, pos.y,\n"
+        "                _clippingRegion.size.width * scaleX,\n"
+        "                _clippingRegion.size.height * scaleY);\n"
+        "        }\n"
+        "    }\n",
+        "ClippingRectangleNode native scissor setup",
+    )
+    source = wrap_xbox_function(
+        source,
         "void ClippingRectangleNode::onAfterVisitScissor()\n{\n",
         "void ClippingRectangleNode::visit",
         "    if (_clippingEnabled) {\n"
         "        auto glView = static_cast<GLViewXSDK*>(Director::getInstance()->getOpenGLView());\n"
-        "        if (glView)\n"
-        "            glView->disableScissor();\n"
+        "        if (glView) {\n"
+        "            if (_xboxOldScissorEnabled) {\n"
+        "                glView->setScissorInPoints(\n"
+        "                    _xboxOldScissorRect.origin.x,\n"
+        "                    _xboxOldScissorRect.origin.y,\n"
+        "                    _xboxOldScissorRect.size.width,\n"
+        "                    _xboxOldScissorRect.size.height);\n"
+        "            } else {\n"
+        "                glView->disableScissor();\n"
+        "            }\n"
+        "        }\n"
         "    }\n",
-        "ClippingRectangleNode native scissor teardown",
+        "ClippingRectangleNode restore parent scissor",
     )
     source_path.write_text(source, encoding="utf-8")
 
@@ -1240,8 +1289,9 @@ def main() -> None:
     camera = cocos / "cocos/2d/CCCamera.cpp"
     camera_brush = cocos / "cocos/2d/CCCameraBackgroundBrush.cpp"
     clipping_rectangle = cocos / "cocos/2d/CCClippingRectangleNode.cpp"
+    clipping_rectangle_header = cocos / "cocos/2d/CCClippingRectangleNode.h"
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
-    required = (renderer, texture, glview, director, audio, configuration, camera, camera_brush, clipping_rectangle, ui_layout)
+    required = (renderer, texture, glview, director, audio, configuration, camera, camera_brush, clipping_rectangle, clipping_rectangle_header, ui_layout)
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
