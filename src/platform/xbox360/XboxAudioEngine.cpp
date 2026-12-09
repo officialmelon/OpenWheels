@@ -277,9 +277,17 @@ uint32_t AudioEngineImpl::currentFrame(const ChannelInfo& info) const
 
     FAudioVoiceState state = {};
     FAudioSourceVoice_GetState(info.voice, &state, 0);
-    uint64_t frame = static_cast<uint64_t>(info.startFrame) + state.SamplesPlayed;
-    if (info.loop && info.sound->frames != 0)
-        frame %= info.sound->frames;
+    const uint32_t availableFrames =
+        info.sound->frames > info.startFrame
+            ? info.sound->frames - info.startFrame
+            : 0;
+    uint64_t frameOffset = state.SamplesPlayed;
+    // The FAudio buffer starts at startFrame and loops over that suffix only.
+    // SamplesPlayed is cumulative, so wrap within the submitted buffer length.
+    if (info.loop && availableFrames != 0)
+        frameOffset %= availableFrames;
+    const uint64_t frame =
+        static_cast<uint64_t>(info.startFrame) + frameOffset;
     return static_cast<uint32_t>(
         std::min<uint64_t>(frame, info.sound->frames));
 }
