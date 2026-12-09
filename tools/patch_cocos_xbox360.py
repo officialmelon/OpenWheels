@@ -1416,6 +1416,34 @@ def patch_engine_platform(cocos: Path) -> None:
     )
     cocos_header.write_text(source, encoding="utf-8")
 
+    # Cocos' Linux GL header pulls in GLEW. The Xbox target has no GLEW or
+    # OpenGL runtime; route only this platform header to the declaration shim.
+    gl_header = cocos / "cocos/platform/linux/CCGL-linux.h"
+    source = gl_header.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '#include "platform/CCPlatformConfig.h"\n'
+        '#if CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n'
+        '\n'
+        '#include "GL/glew.h"\n'
+        '\n'
+        '#define CC_GL_DEPTH24_STENCIL8      GL_DEPTH24_STENCIL8\n'
+        '\n'
+        '#endif // CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n',
+        '#include "platform/CCPlatformConfig.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include <platform/linux/CCGL-linux.h>\n'
+        '#elif CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n'
+        '\n'
+        '#include "GL/glew.h"\n'
+        '\n'
+        '#define CC_GL_DEPTH24_STENCIL8      GL_DEPTH24_STENCIL8\n'
+        '\n'
+        '#endif // CC_TARGET_PLATFORM == CC_PLATFORM_LINUX\n',
+        "Cocos Xbox route Linux GL header to compatibility shim",
+    )
+    gl_header.write_text(source, encoding="utf-8")
+
     # The console input provider is OpenWheels' XInput-backed Gamepad layer.
     # Do not compile Cocos' GLFW-based Linux controller implementation.
     base_cmake = cocos / "cocos/base/CMakeLists.txt"
