@@ -927,13 +927,14 @@ def patch_render_targets(cocos: Path) -> None:
     """
     grabber = cocos / "cocos/2d/CCGrabber.cpp"
     source = grabber.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "    // generate FBO\n"
+        "    glGenFramebuffers(1, &_FBO);\n",
+        "    // Xenos render-target creation is not available.\n",
+        "Xbox Grabber constructor FBO",
+    )
     for signature, next_signature, body, label in [
-        (
-            "Grabber::Grabber(void)\n{\n",
-            "void Grabber::grab",
-            "    // Xenos render targets are not implemented.\n",
-            "Xbox Grabber constructor",
-        ),
         (
             "void Grabber::grab(Texture2D *texture)\n{\n",
             "void Grabber::beforeRender",
