@@ -692,20 +692,20 @@ def patch_engine_platform(cocos: Path) -> None:
     source = config_define.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        ' if(\${CMAKE_SYSTEM_NAME} MATCHES "Windows")\n',
+        ' if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")\n',
         ' if(OW_XBOX360 AND CMAKE_SYSTEM_NAME STREQUAL "Generic")\n'
         '     set(PLATFORM_FOLDER linux)\n'
-        ' elseif(\${CMAKE_SYSTEM_NAME} MATCHES "Windows")\n',
+        ' elseif(${CMAKE_SYSTEM_NAME} MATCHES "Windows")\n',
         "Cocos CMake XSDK target detection",
     )
     source = replace_once(
         source,
         '    if(APPLE)\n'
-        '        target_compile_definitions(\${target} PUBLIC __APPLE__)\n',
+        '        target_compile_definitions(${target} PUBLIC __APPLE__)\n',
         '    if(OW_XBOX360)\n'
-        '        target_compile_definitions(\${target} PUBLIC LINUX=1 _GNU_SOURCE OW_XBOX360=1 OW_PLATFORM_XBOX360=1)\n'
+        '        target_compile_definitions(${target} PUBLIC LINUX=1 _GNU_SOURCE OW_XBOX360=1 OW_PLATFORM_XBOX360=1)\n'
         '    elseif(APPLE)\n'
-        '        target_compile_definitions(\${target} PUBLIC __APPLE__)\n',
+        '        target_compile_definitions(${target} PUBLIC __APPLE__)\n',
         "Cocos engine Xbox compile definitions",
     )
     config_define.write_text(source, encoding="utf-8")
