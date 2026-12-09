@@ -815,7 +815,7 @@ def patch_utils(cocos: Path) -> None:
     )
     source = wrap_xbox_function(
         source,
-        "Image* captureNode(Node* startNode, float scale)\n{\n",
+        "Image* captureNode(Node* startNode, float scale)\n{",
         "std::vector<Node*> findChildren",
         "    (void)startNode;\n"
         "    (void)scale;\n"
