@@ -103,6 +103,9 @@ add_subdirectory("${OW_XBOX360_DEPS_ROOT}/freetype" "${CMAKE_CURRENT_BINARY_DIR}
 
 # PNG remains a supported game asset format and is built against the local
 # zlib target; no host pkg-config or system library lookup is allowed.
+# Tell libpng to use the explicit source + generated zlib include paths
+# below instead of FindZLIB collapsing them to the source directory only.
+set(PNG_BUILD_ZLIB ON CACHE BOOL "Use the XSDK-built zlib dependency" FORCE)
 set(PNG_SHARED OFF CACHE BOOL "Do not build libpng shared library" FORCE)
 set(PNG_STATIC ON CACHE BOOL "Build static libpng" FORCE)
 set(PNG_TESTS OFF CACHE BOOL "Disable libpng tests" FORCE)
