@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "base/CCDirector.h"
+#include "audio/include/AudioEngine.h"
 #include "platform/CCGLView.h"
 #include "platform/CCFileUtils.h"
 
@@ -57,6 +58,10 @@ int Application::run()
     // while the platform view and Xenos device are still valid.
     if (glview->isOpenGLReady())
     {
+        // AudioEngineImpl's destructor unregisters its update callback from
+        // Director::Scheduler. Do this before Director::end(): after the
+        // singleton is destroyed, Director::getInstance() creates a new one.
+        experimental::AudioEngine::end();
         director->end();
         director->mainLoop();
     }
