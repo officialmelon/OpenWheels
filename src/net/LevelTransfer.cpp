@@ -190,7 +190,19 @@ void LevelTransfer::start() {
 
 void LevelTransfer::shutdown() {
     if (!_started) return;
-    if (_listener) _listener->close();
+    _started = false;
+
+    // Both callbacks are scheduler-owned and their targets are process-lived
+    // singletons. Unschedule them before the Xbox application destroys Director.
+    if (auto director = Director::getInstance()) {
+        if (auto scheduler = director->getScheduler())
+            scheduler->unscheduleAllForTarget(this);
+    }
+
+    if (_listener) {
+        _listener->close();
+        _listener.reset();
+    }
     LanDiscovery::getInstance()->stop();
     NetLoop::instance()->shutdown();
 }
