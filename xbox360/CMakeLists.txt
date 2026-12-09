@@ -156,6 +156,11 @@ target_include_directories(cocos2d BEFORE PRIVATE
     # libpng generates pnglibconf.h in its binary directory.
     "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/libpng"
     "${OW_XBOX360_DEPS_ROOT}/libjpeg-turbo"
+    # libjpeg-turbo generates jconfig.h in its binary directory.
+    "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/libjpeg-turbo"
+    # Cocos' Chipmunk integration includes both public and private headers.
+    "${OW_COCOS_ROOT}/external/chipmunk/include"
+    "${OW_COCOS_ROOT}/external/chipmunk/src"
     "${OW_XBOX360_DEPS_ROOT}/freetype/include"
     "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/freetype/include"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/include"
