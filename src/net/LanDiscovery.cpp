@@ -325,7 +325,10 @@ private:
         p.id = id;
         p.name = kv["name"].empty() ? kv["dev"] : kv["name"];
         p.device = kv["dev"];
-        p.platform = kv["plat"] == "phone" ? "phone" : "pc";
+        const std::string& platform = kv["plat"];
+        p.platform = platform == "phone" ? "phone"
+            : platform == "xbox" ? "xbox"
+            : "pc";
         p.port = static_cast<uint16_t>(port);
         p.services.clear();
         std::istringstream svc(kv["svc"]);
