@@ -70,7 +70,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dl game
-          gh release download -R "${GITHUB_REPOSITORY}" -p OpenWheels-linux-x86_64.tar.gz -D dl --clobber
+          release_repo="${GITHUB_REPOSITORY}"
+          if ! gh release download -R "${release_repo}" -p OpenWheels-linux-x86_64.tar.gz -D dl --clobber; then
+            # Forks do not automatically inherit upstream Releases. The public
+            # upstream release supplies the proprietary asset bundle; the smoke
+            # tests still run the freshly built executable copied below.
+            release_repo="officialmelon/OpenWheels"
+            echo "No Linux asset bundle in ${GITHUB_REPOSITORY}; using ${release_repo} release assets"
+            gh release download -R "${release_repo}" -p OpenWheels-linux-x86_64.tar.gz -D dl --clobber
+          fi
           tar -xzf dl/OpenWheels-linux-x86_64.tar.gz -C game
           exe="$(find game -maxdepth 2 -name OpenWheels -type f | head -1)"
           cp build-ci/bin/OpenWheels/OpenWheels "${exe}"   # the freshly built game on the released files
