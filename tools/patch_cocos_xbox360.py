@@ -794,6 +794,37 @@ def patch_console(cocos: Path) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+
+def patch_utils(cocos: Path) -> None:
+    """Disable GL readback helpers when Xenos render-target readback is absent."""
+    path = cocos / "cocos/base/ccUtils.cpp"
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '#include "md5/md5.h"' + chr(10),
+        '#include "../../external/md5/md5.h"' + chr(10),
+        "Cocos MD5 dependency include path",
+    )
+    source = wrap_xbox_function(
+        source,
+        "void onCaptureScreen(const std::function<void(bool, const std::string&)>& afterCaptured, const std::string& filename)\\n{\\n",
+        "/*\\n * Capture screen interface",
+        "    (void)filename;\\n"
+        "    if (afterCaptured) afterCaptured(false, filename);\\n",
+        "Xbox screen capture reports unsupported without Xenos readback",
+    )
+    source = wrap_xbox_function(
+        source,
+        "Image* captureNode(Node* startNode, float scale)\\n{\\n",
+        "std::vector<Node*> findChildren",
+        "    (void)startNode;\\n"
+        "    (void)scale;\\n"
+        "    return nullptr;\\n",
+        "Xbox node capture reports unsupported without render targets",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_camera(cocos: Path) -> None:
     """Keep Cocos' default 2D camera but remove its OpenGL viewport/FBO work.
 
@@ -1691,6 +1722,7 @@ def main() -> None:
     patch_director(director)
     patch_configuration(configuration)
     patch_console(cocos)
+    patch_utils(cocos)
     patch_audio_engine(audio)
     patch_gl_programs(cocos)
     patch_camera(cocos)
