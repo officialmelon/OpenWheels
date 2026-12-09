@@ -133,6 +133,7 @@ set(BUILD_JS_LIBS OFF CACHE BOOL "Do not build JS bindings for Xbox" FORCE)
 set(BUILD_EDITOR_COCOSBUILDER OFF CACHE BOOL "Do not build unused CocosBuilder tools" FORCE)
 set(BUILD_EDITOR_COCOSTUDIO OFF CACHE BOOL "Do not build unused CocosStudio tools" FORCE)
 set(BUILD_EDITOR_SPINE OFF CACHE BOOL "Do not build unused Cocos Spine tools" FORCE)
+set(BUILD_EXTENSIONS OFF CACHE BOOL "Do not build unused Cocos extension modules" FORCE)
 add_subdirectory("${OW_COCOS_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/cocos-engine")
 # The patched Linux GL header is declaration-only. Active rendering is routed
 # through OpenWheelsXboxRenderer; never link GLEW/OpenGL/X11 on the console.
