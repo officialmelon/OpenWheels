@@ -1396,6 +1396,26 @@ def patch_engine_platform(cocos: Path) -> None:
     )
     platform_cmake.write_text(source, encoding="utf-8")
 
+    # cocos2d.h includes the desktop GLFW GLView on Linux. Xbox uses the
+    # OpenWheels XboxGLView adapter and must not include that desktop class.
+    cocos_header = cocos / "cocos/cocos2d.h"
+    source = cocos_header.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '    #include "platform/linux/CCApplication-linux.h"\n'
+        '    #include "platform/desktop/CCGLViewImpl-desktop.h"\n'
+        '    #include "platform/linux/CCGL-linux.h"\n'
+        '    #include "platform/linux/CCStdC-linux.h"\n',
+        '    #include "platform/linux/CCApplication-linux.h"\n'
+        '#if !defined(OW_XBOX360)\n'
+        '    #include "platform/desktop/CCGLViewImpl-desktop.h"\n'
+        '#endif\n'
+        '    #include "platform/linux/CCGL-linux.h"\n'
+        '    #include "platform/linux/CCStdC-linux.h"\n',
+        "Cocos Xbox omit desktop GLFW GLView",
+    )
+    cocos_header.write_text(source, encoding="utf-8")
+
     # The console input provider is OpenWheels' XInput-backed Gamepad layer.
     # Do not compile Cocos' GLFW-based Linux controller implementation.
     base_cmake = cocos / "cocos/base/CMakeLists.txt"
