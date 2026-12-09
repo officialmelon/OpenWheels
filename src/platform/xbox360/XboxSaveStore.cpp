@@ -57,6 +57,10 @@ bool mount()
         xsdk_log_write(
             "OpenWheels: save package mount failed: 0x%08X",
             static_cast<unsigned>(result));
+        // xsdk_save_mount records the drive name before XAM completes the
+        // open. A failed open is not a mounted package and must not be passed
+        // to xsdk_save_unmount() during AppDelegate teardown.
+        std::memset(&g_save, 0, sizeof(g_save));
         return false;
     }
 
