@@ -11,6 +11,7 @@ on:
       - "src/input/Tilt.h"
       - "src/platform/xbox360/**"
       - "thirdparty/box2d/**"
+      - "thirdparty/blowfish/**"
       - "docs/XBOX360.md"
       - "tools/fetch_engine.sh"
       - "tools/patch_cocos_xbox360.py"
@@ -27,6 +28,7 @@ on:
       - "src/input/Tilt.h"
       - "src/platform/xbox360/**"
       - "thirdparty/box2d/**"
+      - "thirdparty/blowfish/**"
       - "thirdparty/patches/**"
       - "docs/XBOX360.md"
       - "tools/fetch_engine.sh"
@@ -174,6 +176,8 @@ jobs:
           test -s build/xbox360/OpenWheelsXboxProbe.xex
           echo "OpenWheels game XEX: $(wc -c < build/xbox360/OpenWheelsXboxGame.xex) bytes"
           echo "Diagnostic probe XEX: $(wc -c < build/xbox360/OpenWheelsXboxProbe.xex) bytes"
+          echo "XEX SHA-256:"
+          sha256sum build/xbox360/OpenWheelsXboxGame.xex build/xbox360/OpenWheelsXboxProbe.xex
 
       - name: Upload Xbox 360 XEX files
         uses: actions/upload-artifact@v4
