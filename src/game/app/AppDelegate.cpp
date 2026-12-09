@@ -33,7 +33,8 @@ AppDelegate::~AppDelegate()
 #if defined(OW_PLATFORM_XBOX360)
     // Stop audio workers and voices while storage and FileUtils are still alive.
     experimental::AudioEngine::end();
-    // Flush UserDefault while the save package and FileUtils delegate are still alive.
+    // UserDefault writes values synchronously here; destroy it and FileUtils
+    // while the save drive is still mounted. XAM unmount performs the package flush.
     UserDefault::destroyInstance();
     FileUtils::destroyInstance();
     (void)openwheels::xbox360::storage::unmount();
