@@ -121,11 +121,11 @@ void GLViewXSDK::pollEvents()
 void GLViewXSDK::setScissorInPoints(float x, float y, float width, float height)
 {
     if (width <= 0.0f || height <= 0.0f) {
-        _scissorEnabled = false;
-        _scissorRect = Rect(0.0f, 0.0f,
-            static_cast<float>(_frameWidth), static_cast<float>(_frameHeight));
-        openwheels::xbox360::renderer::setScissorRect(
-            0, 0, _frameWidth, _frameHeight);
+        // OpenGL keeps scissoring enabled for a zero-area rectangle; it clips
+        // every fragment. Do the same on Xenos instead of expanding to full-screen.
+        _scissorEnabled = true;
+        _scissorRect = Rect(x, y, std::max(0.0f, width), std::max(0.0f, height));
+        openwheels::xbox360::renderer::setScissorRect(0, 0, 0, 0);
         return;
     }
 
