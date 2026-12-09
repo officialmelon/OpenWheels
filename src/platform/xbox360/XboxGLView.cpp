@@ -114,6 +114,10 @@ void GLViewXSDK::pollEvents()
         _initialTargetCleared = true;
     }
 
+    // Each present buffer begins a fresh frame with no inherited clip.
+    _scissorEnabled = false;
+    _scissorRect = Rect(0.0f, 0.0f,
+        static_cast<float>(_frameWidth), static_cast<float>(_frameHeight));
     openwheels::xbox360::renderer::setScissorRect(0, 0, _frameWidth, _frameHeight);
     _frameReady = true;
 }
@@ -156,6 +160,15 @@ void GLViewXSDK::setScissorInPoints(float x, float y, float width, float height)
         static_cast<uint32_t>(clippedTop),
         static_cast<uint32_t>(clippedRight - clippedLeft),
         static_cast<uint32_t>(clippedBottom - clippedTop));
+}
+
+void GLViewXSDK::disableScissor()
+{
+    _scissorEnabled = false;
+    _scissorRect = Rect(0.0f, 0.0f,
+        static_cast<float>(_frameWidth), static_cast<float>(_frameHeight));
+    openwheels::xbox360::renderer::setScissorRect(
+        0, 0, _frameWidth, _frameHeight);
 }
 
 bool GLViewXSDK::isScissorEnabled()
