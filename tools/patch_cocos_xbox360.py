@@ -839,30 +839,30 @@ def patch_clipping_rectangle(cocos: Path) -> None:
     source = ui_layout.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        '#include "platform/CCGLView.h"\\n',
-        '#include "platform/CCGLView.h"\\n'
-        '#if defined(OW_XBOX360)\\n'
-        '#include "platform/xbox360/XboxGLView.h"\\n'
-        '#endif\\n',
+        '#include "platform/CCGLView.h"\n',
+        '#include "platform/CCGLView.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxGLView.h"\n'
+        '#endif\n',
         "Xbox UI layout GLView include",
     )
     source = wrap_xbox_function(
         source,
-        "void Layout::onAfterVisitScissor()\\n{\\n",
+        "void Layout::onAfterVisitScissor()\n{\n",
         "void Layout::scissorClippingVisit",
-        "    if (_scissorOldState) {\\n"
-        "        // Restore the parent layout's clip rectangle when nested.\\n"
-        "        if (!_clippingOldRect.equals(_clippingRect)) {\\n"
-        "            auto glView = Director::getInstance()->getOpenGLView();\\n"
-        "            glView->setScissorInPoints(\\n"
-        "                _clippingOldRect.origin.x, _clippingOldRect.origin.y,\\n"
-        "                _clippingOldRect.size.width, _clippingOldRect.size.height);\\n"
-        "        }\\n"
-        "    } else {\\n"
-        "        auto glView = static_cast<GLViewXSDK*>(Director::getInstance()->getOpenGLView());\\n"
-        "        if (glView)\\n"
-        "            glView->disableScissor();\\n"
-        "    }\\n",
+        "    if (_scissorOldState) {\n"
+        "        // Restore the parent layout's clip rectangle when nested.\n"
+        "        if (!_clippingOldRect.equals(_clippingRect)) {\n"
+        "            auto glView = Director::getInstance()->getOpenGLView();\n"
+        "            glView->setScissorInPoints(\n"
+        "                _clippingOldRect.origin.x, _clippingOldRect.origin.y,\n"
+        "                _clippingOldRect.size.width, _clippingOldRect.size.height);\n"
+        "        }\n"
+        "    } else {\n"
+        "        auto glView = static_cast<GLViewXSDK*>(Director::getInstance()->getOpenGLView());\n"
+        "        if (glView)\n"
+        "            glView->disableScissor();\n"
+        "    }\n",
         "UILayout nested Xenos scissor teardown",
     )
     ui_layout.write_text(source, encoding="utf-8")
