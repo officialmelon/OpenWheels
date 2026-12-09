@@ -185,6 +185,19 @@ typedef void GLvoid;
 #define GL_SHADER_SOURCE_LENGTH 0x8B88
 #define GL_STENCIL_CLEAR_VALUE 0x0B91
 #define GL_STENCIL_TEST 0x0B90
+
+// Legacy stencil/alpha-test enums for Cocos fallback compilation only.
+// The Xbox Xenos renderer currently has no stencil/alpha-test implementation.
+#define GL_STENCIL_FUNC 0x0B92
+#define GL_STENCIL_VALUE_MASK 0x0B93
+#define GL_STENCIL_FAIL 0x0B94
+#define GL_STENCIL_PASS_DEPTH_FAIL 0x0B95
+#define GL_STENCIL_PASS_DEPTH_PASS 0x0B96
+#define GL_STENCIL_REF 0x0B97
+#define GL_STENCIL_WRITEMASK 0x0B98
+#define GL_ALPHA_TEST 0x0BC0
+#define GL_ALPHA_TEST_FUNC 0x0BC1
+#define GL_ALPHA_TEST_REF 0x0BC2
 #define GL_TEXTURE0 0x84C0
 #define GL_TEXTURE1 0x84C1
 #define GL_TEXTURE_CUBE_MAP 0x8513
