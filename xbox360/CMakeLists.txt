@@ -221,6 +221,18 @@ target_compile_options(OpenWheelsBox2D PRIVATE
     -fno-fast-math
 )
 
+# The online level protocol uses the legacy Blowfish-CBC record format.
+# Build only the required OpenSSL 1.1.1w Blowfish subset with the XSDK compiler.
+set(OW_BLOWFISH_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/blowfish")
+add_library(OpenWheelsXboxBlowfish STATIC
+    "${OW_BLOWFISH_ROOT}/src/bf_enc.c"
+    "${OW_BLOWFISH_ROOT}/src/bf_skey.c"
+)
+target_include_directories(OpenWheelsXboxBlowfish
+    PUBLIC "${OW_BLOWFISH_ROOT}/include"
+    PRIVATE "${OW_BLOWFISH_ROOT}/src"
+)
+
 # Compile the controller provider against the same input abstraction used by the game.
 # It is an object-only target until the Cocos/XSDK platform runtime is brought together.
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
@@ -375,6 +387,7 @@ add_library(OpenWheelsXboxGameCore OBJECT
     ${OW_XBOX_GAME_SOURCES}
 )
 target_include_directories(OpenWheelsXboxGameCore PRIVATE
+    "${OW_BLOWFISH_ROOT}/include"
     "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
     "${CMAKE_CURRENT_LIST_DIR}/../src/net"
@@ -452,6 +465,7 @@ target_link_libraries(OpenWheelsXboxGame PRIVATE
     cocos2d
     OpenWheelsXboxRenderer
     OpenWheelsBox2D
+    OpenWheelsXboxBlowfish
     FAudio-static
 )
 xsdk_add_xex(OpenWheelsXboxGame
