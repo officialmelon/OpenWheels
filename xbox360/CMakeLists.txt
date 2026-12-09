@@ -236,9 +236,12 @@ list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
 list(FILTER OW_XBOX_GAME_SOURCES EXCLUDE REGEX
     "/src/platform/debug/WorldDump\\.cpp$")
 
-set(OW_XBOX_GAME_INCLUDE_DIRS
-    "${CMAKE_CURRENT_LIST_DIR}/../src/game"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/editor"
+file(GLOB OW_XBOX_GAME_INCLUDE_DIRS LIST_DIRECTORIES true
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/*"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/editor/*"
+)
+list(FILTER OW_XBOX_GAME_INCLUDE_DIRS INCLUDE REGEX
+    "/src/(game|editor)/[^/]+$"
 )
 
 # Match the mobile game's bionic rand()/srand() sequence for reconstructed
