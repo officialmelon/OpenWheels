@@ -142,6 +142,36 @@ typedef void GLvoid;
 #define GL_MAX_TEXTURE_SIZE 0x0D33
 #define GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS 0x8B4D
 
+
+/* Legacy shader/state constants used only by Cocos metadata/fallback code. */
+#define GL_ACTIVE_ATTRIBUTES 0x8B89
+#define GL_ACTIVE_ATTRIBUTE_MAX_LENGTH 0x8B8A
+#define GL_ACTIVE_UNIFORMS 0x8B86
+#define GL_ACTIVE_UNIFORM_MAX_LENGTH 0x8B87
+#define GL_COLOR_CLEAR_VALUE 0x0C22
+#define GL_COMPILE_STATUS 0x8B81
+#define GL_DEPTH_CLEAR_VALUE 0x0B73
+#define GL_FLOAT_MAT4 0x8B5C
+#define GL_FLOAT_VEC2 0x8B50
+#define GL_FLOAT_VEC3 0x8B51
+#define GL_FLOAT_VEC4 0x8B52
+#define GL_FRAGMENT_SHADER 0x8B30
+#define GL_FUNC_ADD 0x8006
+#define GL_INFO_LOG_LENGTH 0x8B84
+#define GL_INT 0x1404
+#define GL_LINK_STATUS 0x8B82
+#define GL_PACK_ALIGNMENT 0x0D05
+#define GL_QCOM 0x8D65
+#define GL_SAMPLER_2D 0x8B5E
+#define GL_SAMPLER_CUBE 0x8B60
+#define GL_SHADER_SOURCE_LENGTH 0x8B88
+#define GL_STENCIL_CLEAR_VALUE 0x0B91
+#define GL_STENCIL_TEST 0x0B90
+#define GL_TEXTURE0 0x84C0
+#define GL_TEXTURE1 0x84C1
+#define GL_TEXTURE_CUBE_MAP 0x8513
+#define GL_VERTEX_SHADER 0x8B31
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -187,6 +217,87 @@ static inline GLint glGetUniformLocation(GLuint, const GLchar*) { return -1; }
 static inline void glLineWidth(GLfloat) {}
 static inline void glDrawElements(GLenum, GLsizei, GLenum, const GLvoid*) {}
 static inline void glDrawArrays(GLenum, GLint, GLsizei) {}
+
+
+/*
+ * These legacy GL entry points are compile-only compatibility declarations.
+ * GLProgram is patched to create inert metadata objects, while all supported
+ * frame rendering, textures, scissor and blending go through XboxRenderer.
+ * They must never be treated as a functioning OpenGL implementation.
+ */
+static inline void glActiveTexture(GLenum) {}
+static inline void glAlphaFunc(GLenum, GLclampf) {}
+static inline void glAttachShader(GLuint, GLuint) {}
+static inline void glBindAttribLocation(GLuint, GLuint, const GLchar*) {}
+static inline void glBlendEquation(GLenum) {}
+static inline void glBlendFunc(GLenum, GLenum) {}
+static inline void glClearStencil(GLint) {}
+static inline void glColorMask(GLboolean, GLboolean, GLboolean, GLboolean) {}
+static inline void glCompileShader(GLuint) {}
+static inline GLuint glCreateProgram(void) { return 1; }
+static inline GLuint glCreateShader(GLenum) { return 1; }
+static inline void glCullFace(GLenum) {}
+static inline void glDeleteProgram(GLuint) {}
+static inline void glDeleteShader(GLuint) {}
+static inline void glDisableVertexAttribArray(GLuint) {}
+static inline void glFrontFace(GLenum) {}
+static inline void glGetActiveAttrib(GLuint, GLuint, GLsizei, GLsizei* length, GLint* size, GLenum* type, GLchar* name) {
+    if (length) *length = 0;
+    if (size) *size = 0;
+    if (type) *type = 0;
+    if (name) *name = '\0';
+}
+static inline void glGetActiveUniform(GLuint, GLuint, GLsizei, GLsizei* length, GLint* size, GLenum* type, GLchar* name) {
+    if (length) *length = 0;
+    if (size) *size = 0;
+    if (type) *type = 0;
+    if (name) *name = '\0';
+}
+static inline GLint glGetAttribLocation(GLuint, const GLchar*) { return -1; }
+static inline void glGetProgramInfoLog(GLuint, GLsizei, GLsizei* length, GLchar* infoLog) {
+    if (length) *length = 0;
+    if (infoLog) *infoLog = '\0';
+}
+static inline void glGetProgramiv(GLuint, GLenum pname, GLint* params) {
+    if (params) *params = (pname == GL_LINK_STATUS) ? GL_TRUE : 0;
+}
+static inline void glGetShaderInfoLog(GLuint, GLsizei, GLsizei* length, GLchar* infoLog) {
+    if (length) *length = 0;
+    if (infoLog) *infoLog = '\0';
+}
+static inline void glGetShaderSource(GLuint, GLsizei, GLsizei* length, GLchar* source) {
+    if (length) *length = 0;
+    if (source) *source = '\0';
+}
+static inline void glGetShaderiv(GLuint, GLenum pname, GLint* params) {
+    if (params) *params = (pname == GL_COMPILE_STATUS) ? GL_TRUE : 0;
+}
+static inline void glLinkProgram(GLuint) {}
+static inline void glPointSize(GLfloat) {}
+static inline void glShaderSource(GLuint, GLsizei, const GLchar* const*, const GLint*) {}
+static inline void glStencilFunc(GLenum, GLint, GLuint) {}
+static inline void glStencilMask(GLuint) {}
+static inline void glStencilOp(GLenum, GLenum, GLenum) {}
+static inline void glUniform1f(GLint, GLfloat) {}
+static inline void glUniform1fv(GLint, GLsizei, const GLfloat*) {}
+static inline void glUniform1i(GLint, GLint) {}
+static inline void glUniform1iv(GLint, GLsizei, const GLint*) {}
+static inline void glUniform2f(GLint, GLfloat, GLfloat) {}
+static inline void glUniform2fv(GLint, GLsizei, const GLfloat*) {}
+static inline void glUniform2i(GLint, GLint, GLint) {}
+static inline void glUniform2iv(GLint, GLsizei, const GLint*) {}
+static inline void glUniform3f(GLint, GLfloat, GLfloat, GLfloat) {}
+static inline void glUniform3fv(GLint, GLsizei, const GLfloat*) {}
+static inline void glUniform3i(GLint, GLint, GLint, GLint) {}
+static inline void glUniform3iv(GLint, GLsizei, const GLint*) {}
+static inline void glUniform4f(GLint, GLfloat, GLfloat, GLfloat, GLfloat) {}
+static inline void glUniform4fv(GLint, GLsizei, const GLfloat*) {}
+static inline void glUniform4i(GLint, GLint, GLint, GLint, GLint) {}
+static inline void glUniform4iv(GLint, GLsizei, const GLint*) {}
+static inline void glUniformMatrix2fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
+static inline void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
+static inline void glUniformMatrix4fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
+static inline void glUseProgram(GLuint) {}
 
 #ifdef __cplusplus
 }
