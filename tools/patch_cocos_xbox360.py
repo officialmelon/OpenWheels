@@ -918,6 +918,127 @@ def patch_clipping_rectangle(cocos: Path) -> None:
 
 
 
+
+def patch_gl_programs(cocos: Path) -> None:
+    """Keep Cocos GLProgramState metadata without creating an OpenGL context.
+
+    Sprite/TrianglesCommand still require non-null GLProgramState objects for
+    batching metadata. The Xbox Renderer consumes their texture/blend/geometry
+    fields but submits Xenos shaders itself. A dummy program with empty
+    attribute/uniform maps satisfies Cocos' metadata contract without trying
+    to compile desktop GLSL or issuing OpenGL calls at runtime.
+    """
+    path = cocos / "cocos/renderer/CCGLProgram.cpp"
+    source = path.read_text(encoding="utf-8")
+    replacements = [
+        (
+            "GLProgram::~GLProgram()\n{\n",
+            "bool GLProgram::initWithByteArrays(const GLchar* vShaderByteArray, const GLchar* fShaderByteArray, const std::string& compileTimeHeaders, const std::string& compileTimeDefines)\n{\n",
+            "    _program = 0;\n"
+            "    _vertShader = 0;\n"
+            "    _fragShader = 0;\n"
+            "    _userUniforms.clear();\n"
+            "    _vertexAttribs.clear();\n"
+            "    clearHashUniforms();\n"
+            "    clearShader();\n",
+            "Xbox GLProgram destructor",
+        ),
+        (
+            "bool GLProgram::initWithByteArrays(const GLchar* vShaderByteArray, const GLchar* fShaderByteArray, const std::string& compileTimeHeaders, const std::string& compileTimeDefines)\n{\n",
+            "bool GLProgram::initWithFilenames(const std::string& vShaderFilename, const std::string& fShaderFilename)\n{\n",
+            "    // Sentinel only: all actual rendering is submitted using Xenos shaders.\n"
+            "    (void)vShaderByteArray;\n"
+            "    (void)fShaderByteArray;\n"
+            "    (void)compileTimeHeaders;\n"
+            "    (void)compileTimeDefines;\n"
+            "    _program = 1;\n"
+            "    _vertShader = 0;\n"
+            "    _fragShader = 0;\n"
+            "    std::memset(_builtInUniforms, 0, sizeof(_builtInUniforms));\n"
+            "    _userUniforms.clear();\n"
+            "    _vertexAttribs.clear();\n"
+            "    clearHashUniforms();\n"
+            "    return true;\n",
+            "Xbox GLProgram dummy initialization",
+        ),
+        (
+            "GLint GLProgram::getAttribLocation(const std::string &attributeName) const\n{\n",
+            "GLint GLProgram::getUniformLocation(const std::string &attributeName) const\n{\n",
+            "    (void)attributeName;\n"
+            "    return -1;\n",
+            "Xbox GLProgram attribute lookup",
+        ),
+        (
+            "GLint GLProgram::getUniformLocation(const std::string &attributeName) const\n{\n",
+            "void GLProgram::bindAttribLocation(const std::string &attributeName, GLuint index) const\n{\n",
+            "    (void)attributeName;\n"
+            "    return -1;\n",
+            "Xbox GLProgram uniform lookup",
+        ),
+        (
+            "void GLProgram::bindAttribLocation(const std::string &attributeName, GLuint index) const\n{\n",
+            "void GLProgram::updateUniforms()\n{\n",
+            "    (void)attributeName;\n"
+            "    (void)index;\n",
+            "Xbox GLProgram bind attribute",
+        ),
+        (
+            "void GLProgram::updateUniforms()\n{\n",
+            "bool GLProgram::link()\n{\n",
+            "    // Default GLSL uniforms are not used by the Xenos batch renderer.\n",
+            "Xbox GLProgram update uniforms",
+        ),
+        (
+            "bool GLProgram::link()\n{\n",
+            "void GLProgram::use()\n{\n",
+            "    return _program != 0;\n",
+            "Xbox GLProgram link",
+        ),
+        (
+            "void GLProgram::use()\n{\n",
+            "static std::string logForOpenGLShader(GLuint shader)\n{\n",
+            "    // No GL context exists; Renderer submits Xenos shader objects directly.\n",
+            "Xbox GLProgram use",
+        ),
+        (
+            "void GLProgram::setUniformsForBuiltins()\n{\n",
+            "void GLProgram::setUniformsForBuiltins(const Mat4 &matrixMV)\n{\n",
+            "    // Built-in uniform uploads are performed as Xenos vertex constants.\n",
+            "Xbox GLProgram built-in uniforms",
+        ),
+        (
+            "void GLProgram::setUniformsForBuiltins(const Mat4 &matrixMV)\n{\n",
+            "void GLProgram::reset()\n{\n",
+            "    (void)matrixMV;\n"
+            "    // The Xenos bridge composes projection and model-view per batch.\n",
+            "Xbox GLProgram built-in matrix uniforms",
+        ),
+        (
+            "void GLProgram::reset()\n{\n",
+            "inline void GLProgram::clearShader()\n{\n",
+            "    _program = 0;\n"
+            "    _vertShader = 0;\n"
+            "    _fragShader = 0;\n"
+            "    std::memset(_builtInUniforms, 0, sizeof(_builtInUniforms));\n"
+            "    _userUniforms.clear();\n"
+            "    _vertexAttribs.clear();\n"
+            "    clearHashUniforms();\n",
+            "Xbox GLProgram reset",
+        ),
+        (
+            "inline void GLProgram::clearShader()\n{\n",
+            "inline void GLProgram::clearHashUniforms()\n{\n",
+            "    _vertShader = 0;\n"
+            "    _fragShader = 0;\n",
+            "Xbox GLProgram clear shaders",
+        ),
+    ]
+    for signature, next_signature, xbox_body, label in replacements:
+        source = wrap_xbox_function(
+            source, signature, next_signature, xbox_body, label
+        )
+    path.write_text(source, encoding="utf-8")
+
 def patch_render_targets(cocos: Path) -> None:
     """Explicitly disable unsupported OpenGL framebuffer/render-texture services.
 
@@ -1464,6 +1585,7 @@ def main() -> None:
     glview = cocos / "cocos/platform/CCGLView.cpp"
     director = cocos / "cocos/base/CCDirector.cpp"
     audio = cocos / "cocos/audio/AudioEngine.cpp"
+    gl_program = cocos / "cocos/renderer/CCGLProgram.cpp"
     configuration = cocos / "cocos/base/CCConfiguration.cpp"
     camera = cocos / "cocos/2d/CCCamera.cpp"
     camera_brush = cocos / "cocos/2d/CCCameraBackgroundBrush.cpp"
@@ -1472,7 +1594,7 @@ def main() -> None:
     clipping_rectangle = cocos / "cocos/2d/CCClippingRectangleNode.cpp"
     clipping_rectangle_header = cocos / "cocos/2d/CCClippingRectangleNode.h"
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
-    required = (renderer, texture, glview, director, audio, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout)
+    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout)
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
@@ -1490,6 +1612,7 @@ def main() -> None:
     patch_director(director)
     patch_configuration(configuration)
     patch_audio_engine(audio)
+    patch_gl_programs(cocos)
     patch_camera(cocos)
     patch_render_targets(cocos)
     patch_clipping_rectangle(cocos)
