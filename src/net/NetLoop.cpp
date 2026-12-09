@@ -64,6 +64,14 @@ void NetLoop::pump() {
 
 void NetLoop::shutdown() {
     if (!_running.exchange(false)) return;
+
+    // This callback targets the NetLoop singleton, which intentionally lives
+    // until process exit. Remove it while Director/Scheduler still exist.
+    if (auto director = cocos2d::Director::getInstance()) {
+        if (auto scheduler = director->getScheduler())
+            scheduler->unscheduleAllForTarget(this);
+    }
+
     if (_thread.joinable()) _thread.join();
     std::lock_guard<std::mutex> lock(_postMutex);
     _posted.clear();
