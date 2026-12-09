@@ -749,6 +749,74 @@ def patch_engine_platform(cocos: Path) -> None:
     )
     platform_cmake.write_text(source, encoding="utf-8")
 
+    # The console input provider is OpenWheels' XInput-backed Gamepad layer.
+    # Do not compile Cocos' GLFW-based Linux controller implementation.
+    base_cmake = cocos / "cocos/base/CMakeLists.txt"
+    source = base_cmake.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "elseif(LINUX OR WINDOWS)\n"
+        "    set(COCOS_BASE_SPECIFIC_SRC\n"
+        "        base/CCController-linux-win32.cpp\n"
+        "        )\n",
+        "elseif(OW_XBOX360)\n"
+        "    set(COCOS_BASE_SPECIFIC_SRC base/CCController-xbox360.cpp)\n"
+        "elseif(LINUX OR WINDOWS)\n"
+        "    set(COCOS_BASE_SPECIFIC_SRC\n"
+        "        base/CCController-linux-win32.cpp\n"
+        "        )\n",
+        "Cocos Xbox controller source selection",
+    )
+    base_cmake.write_text(source, encoding="utf-8")
+    xbox_controller = cocos / "cocos/base/CCController-xbox360.cpp"
+    xbox_controller.write_text(
+        '#include "base/CCController.h"\n'
+        '#include "base/CCDirector.h"\n'
+        '#include "base/CCEventController.h"\n'
+        '\n'
+        'NS_CC_BEGIN\n'
+        '\n'
+        'void Controller::startDiscoveryController()\n'
+        '{\n'
+        '    // Xbox controllers are exposed through OpenWheels XboxGamepad.\n'
+        '}\n'
+        '\n'
+        'void Controller::stopDiscoveryController()\n'
+        '{\n'
+        '}\n'
+        '\n'
+        'Controller::Controller()\n'
+        '    : _deviceId(-1)\n'
+        '    , _controllerTag(TAG_UNSET)\n'
+        '    , _impl(nullptr)\n'
+        '    , _eventDispatcher(nullptr)\n'
+        '    , _connectEvent(nullptr)\n'
+        '    , _keyEvent(nullptr)\n'
+        '    , _axisEvent(nullptr)\n'
+        '{\n'
+        '    init();\n'
+        '}\n'
+        '\n'
+        'Controller::~Controller()\n'
+        '{\n'
+        '    delete _connectEvent;\n'
+        '    delete _keyEvent;\n'
+        '    delete _axisEvent;\n'
+        '}\n'
+        '\n'
+        'bool Controller::isConnected() const\n'
+        '{\n'
+        '    return false;\n'
+        '}\n'
+        '\n'
+        'void Controller::registerListeners()\n'
+        '{\n'
+        '}\n'
+        '\n'
+        'NS_CC_END\n',
+        encoding="utf-8",
+    )
+
     # The game is 2D and uses its own socket layer. Do not compile desktop
     # X11/GTK, 3D, VR, navigation-mesh or HTTP/curl services into the console.
     cocos_modules = cocos / "cocos/CMakeLists.txt"
