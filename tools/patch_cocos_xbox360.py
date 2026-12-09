@@ -749,6 +749,59 @@ def patch_engine_platform(cocos: Path) -> None:
     )
     platform_cmake.write_text(source, encoding="utf-8")
 
+    # The game is 2D and uses its own socket layer. Do not compile desktop
+    # X11/GTK, 3D, VR, navigation-mesh or HTTP/curl services into the console.
+    cocos_modules = cocos / "cocos/CMakeLists.txt"
+    source = cocos_modules.read_text(encoding="utf-8")
+    all_modules = (
+        "include(2d/CMakeLists.txt)\n"
+        "include(3d/CMakeLists.txt)\n"
+        "include(platform/CMakeLists.txt)\n"
+        "include(physics/CMakeLists.txt)\n"
+        "include(physics3d/CMakeLists.txt)\n"
+        "include(math/CMakeLists.txt)\n"
+        "include(navmesh/CMakeLists.txt)\n"
+        "include(renderer/CMakeLists.txt)\n"
+        "include(vr/CMakeLists.txt)\n"
+        "include(base/CMakeLists.txt)\n"
+        "include(deprecated/CMakeLists.txt)\n"
+        "include(ui/CMakeLists.txt)\n"
+        "include(network/CMakeLists.txt)\n"
+        "include(audio/CMakeLists.txt)\n"
+        "include(storage/CMakeLists.txt)\n"
+    )
+    xbox_modules = (
+        "if(OW_XBOX360)\n"
+        "    include(2d/CMakeLists.txt)\n"
+        "    include(platform/CMakeLists.txt)\n"
+        "    include(physics/CMakeLists.txt)\n"
+        "    include(math/CMakeLists.txt)\n"
+        "    include(renderer/CMakeLists.txt)\n"
+        "    include(base/CMakeLists.txt)\n"
+        "    include(deprecated/CMakeLists.txt)\n"
+        "    include(ui/CMakeLists.txt)\n"
+        "    include(audio/CMakeLists.txt)\n"
+        "else()\n"
+        + all_modules +
+        "endif()\n"
+    )
+    source = replace_once(source, all_modules, xbox_modules, "Cocos Xbox module set")
+    cocos_modules.write_text(source, encoding="utf-8")
+
+    ui_cmake = cocos / "cocos/ui/CMakeLists.txt"
+    source = ui_cmake.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "if(WINDOWS)\n",
+        "if(OW_XBOX360)\n"
+        "    # No native text-entry dialog on Xbox; game input uses XInput.\n"
+        "    set(COCOS_UI_SPECIFIC_HEADER)\n"
+        "    set(COCOS_UI_SPECIFIC_SRC)\n"
+        "elseif(WINDOWS)\n",
+        "Cocos Xbox UI backend selection",
+    )
+    ui_cmake.write_text(source, encoding="utf-8")
+
     audio_cmake = cocos / "cocos/audio/CMakeLists.txt"
     source = audio_cmake.read_text(encoding="utf-8")
     audio_linux_branches = (
@@ -794,11 +847,35 @@ def patch_engine_platform(cocos: Path) -> None:
 
     external_cmake = cocos / "external/CMakeLists.txt"
     source = external_cmake.read_text(encoding="utf-8")
+    xbox_external = (
+        "if(OW_XBOX360)\n"
+        "    # Do not import x86/ARM desktop archives from v3-deps-158. The\n"
+        "    # required codecs/fonts are compiled from source by xbox360/CMakeLists.\n"
+        "    add_library(external INTERFACE)\n"
+        "    add_subdirectory(tinyxml2)\n"
+        "    add_subdirectory(xxhash)\n"
+        "    add_subdirectory(xxtea)\n"
+        "    add_subdirectory(clipper)\n"
+        "    add_subdirectory(edtaa3func)\n"
+        "    add_subdirectory(ConvertUTF)\n"
+        "    add_subdirectory(poly2tri)\n"
+        "    add_subdirectory(md5)\n"
+        "    add_subdirectory(unzip)\n"
+        "    add_library(ext_box2d INTERFACE)\n"
+        '    target_include_directories(ext_box2d INTERFACE "' + "$" + '{OW_BOX2D_ROOT}")\n'
+        "    target_link_libraries(ext_unzip PUBLIC zlibstatic)\n"
+        "    target_link_libraries(external INTERFACE\n"
+        "        ext_tinyxml2 ext_xxhash ext_xxtea ext_clipper\n"
+        "        ext_edtaa3func ext_convertUTF ext_poly2tri ext_md5 ext_unzip\n"
+        "        ext_box2d zlibstatic freetype png_static jpeg-static)\n"
+        "    return()\n"
+        "endif()\n"
+    )
     source = replace_once(
         source,
-        "if(MACOSX OR ANDROID OR WINDOWS)\n",
-        "if(MACOSX OR ANDROID OR WINDOWS OR OW_XBOX360)\n",
-        "Cocos external zlib target for Xbox",
+        "project(external)\n",
+        "project(external)\n" + xbox_external,
+        "Cocos Xbox source-only external dependencies",
     )
     external_cmake.write_text(source, encoding="utf-8")
 
