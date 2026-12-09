@@ -82,7 +82,13 @@ typedef void GLvoid;
 #define GL_ELEMENT_ARRAY_BUFFER 0x8893
 #define GL_DYNAMIC_DRAW 0x88E8
 #define GL_STATIC_DRAW 0x88E4
+#define GL_STREAM_DRAW 0x88E0
 #define GL_WRITE_ONLY 0x88B9
+#define GL_POINTS 0x0000
+#define GL_LINES 0x0001
+#define GL_LINE_LOOP 0x0002
+#define GL_LINE_STRIP 0x0003
+#define GL_TRIANGLE_FAN 0x0006
 #define GL_FLOAT 0x1406
 #define GL_UNSIGNED_BYTE 0x1401
 #define GL_UNSIGNED_SHORT 0x1403
@@ -176,6 +182,8 @@ static inline void glDeleteVertexArrays(GLsizei, const GLuint*) {}
 static inline void glBindVertexArray(GLuint) {}
 static inline void glEnableVertexAttribArray(GLuint) {}
 static inline void glVertexAttribPointer(GLuint, GLint, GLenum, GLboolean, GLsizei, const GLvoid*) {}
+static inline GLint glGetUniformLocation(GLuint, const GLchar*) { return -1; }
+static inline void glLineWidth(GLfloat) {}
 static inline void glDrawElements(GLenum, GLsizei, GLenum, const GLvoid*) {}
 static inline void glDrawArrays(GLenum, GLint, GLsizei) {}
 
