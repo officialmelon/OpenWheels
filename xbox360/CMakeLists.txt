@@ -58,6 +58,75 @@ if(NOT EXISTS "${OW_COCOS_ROOT}/CMakeLists.txt")
     message(FATAL_ERROR "Cocos2d-x checkout missing at ${OW_COCOS_ROOT}")
 endif()
 set(OW_XBOX360 ON)
+
+# Build all third-party dependencies with the PowerPC compiler. The upstream
+# Cocos v3-deps bundle contains desktop/ARM archives only and is never linked
+# into an XSDK image.
+set(OW_XBOX360_DEPS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/xbox360-deps")
+foreach(required_dep freetype zlib libpng libjpeg-turbo)
+    if(NOT EXISTS "${OW_XBOX360_DEPS_ROOT}/${required_dep}/CMakeLists.txt")
+        message(FATAL_ERROR
+            "Missing Xbox source dependency '${required_dep}'. Run tools/fetch_engine.sh first.")
+    endif()
+endforeach()
+
+# zlib (static only). Cocos unzip and libpng both use this target.
+set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "Disable zlib host tools" FORCE)
+set(SKIP_INSTALL_ALL ON CACHE BOOL "Do not install target dependencies" FORCE)
+add_subdirectory("${OW_XBOX360_DEPS_ROOT}/zlib" "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/zlib")
+set_target_properties(zlib PROPERTIES EXCLUDE_FROM_ALL TRUE)
+set_target_properties(zlibstatic PROPERTIES OUTPUT_NAME z)
+if(NOT TARGET ZLIB::ZLIB)
+    add_library(ZLIB::ZLIB ALIAS zlibstatic)
+endif()
+set(ZLIB_FOUND TRUE)
+set(ZLIB_INCLUDE_DIR "${OW_XBOX360_DEPS_ROOT}/zlib")
+set(ZLIB_INCLUDE_DIRS "${OW_XBOX360_DEPS_ROOT}/zlib;${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/zlib")
+set(ZLIB_LIBRARY zlibstatic)
+set(ZLIB_LIBRARY_RELEASE zlibstatic)
+set(ZLIB_LIBRARIES ZLIB::ZLIB)
+
+# FreeType has no desktop Fontconfig/X11 dependency in the Xbox patch. Disable
+# optional compressed-font backends so it remains self-contained.
+set(FT_DISABLE_ZLIB ON CACHE BOOL "Disable FreeType zlib backend" FORCE)
+set(FT_DISABLE_BZIP2 ON CACHE BOOL "Disable FreeType bzip2 backend" FORCE)
+set(FT_DISABLE_PNG ON CACHE BOOL "Disable FreeType PNG backend" FORCE)
+set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "Disable FreeType HarfBuzz backend" FORCE)
+set(FT_DISABLE_BROTLI ON CACHE BOOL "Disable FreeType Brotli backend" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build Xbox dependencies statically" FORCE)
+add_subdirectory("${OW_XBOX360_DEPS_ROOT}/freetype" "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/freetype")
+
+# PNG remains a supported game asset format and is built against the local
+# zlib target; no host pkg-config or system library lookup is allowed.
+set(PNG_SHARED OFF CACHE BOOL "Do not build libpng shared library" FORCE)
+set(PNG_STATIC ON CACHE BOOL "Build static libpng" FORCE)
+set(PNG_TESTS OFF CACHE BOOL "Disable libpng tests" FORCE)
+set(PNG_TOOLS OFF CACHE BOOL "Disable libpng host tools" FORCE)
+set(PNG_EXECUTABLES OFF CACHE BOOL "Disable libpng host executables" FORCE)
+set(PNG_HARDWARE_OPTIMIZATIONS OFF CACHE BOOL "Disable host CPU-specific PNG optimizations" FORCE)
+add_subdirectory("${OW_XBOX360_DEPS_ROOT}/libpng" "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/libpng")
+
+# libjpeg-turbo's portable scalar implementation builds on PowerPC; SIMD and
+# host-only command-line tools are deliberately disabled.
+set(ENABLE_SHARED OFF CACHE BOOL "Do not build libjpeg shared libraries" FORCE)
+set(ENABLE_STATIC ON CACHE BOOL "Build libjpeg static library" FORCE)
+set(WITH_SIMD OFF CACHE BOOL "Disable x86/ARM SIMD paths" FORCE)
+set(WITH_TURBOJPEG OFF CACHE BOOL "Disable unused TurboJPEG wrapper" FORCE)
+set(WITH_JAVA OFF CACHE BOOL "Disable Java wrapper" FORCE)
+set(WITH_FUZZ OFF CACHE BOOL "Disable host fuzz tools" FORCE)
+add_subdirectory("${OW_XBOX360_DEPS_ROOT}/libjpeg-turbo" "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/libjpeg-turbo")
+foreach(host_tool cjpeg-static djpeg-static jpegtran-static rdjpgcom wrjpgcom)
+    if(TARGET ${host_tool})
+        set_target_properties(${host_tool} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    endif()
+endforeach()
+target_include_directories(jpeg-static PUBLIC
+    "${OW_XBOX360_DEPS_ROOT}/libjpeg-turbo"
+    "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/libjpeg-turbo"
+)
+
+set(OW_BOX2D_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/box2d")
+
 set(BUILD_TESTS OFF CACHE BOOL "Do not build Cocos test applications" FORCE)
 set(BUILD_LUA_LIBS OFF CACHE BOOL "Do not build Lua bindings for Xbox" FORCE)
 set(BUILD_JS_LIBS OFF CACHE BOOL "Do not build JS bindings for Xbox" FORCE)
@@ -70,8 +139,28 @@ add_subdirectory("${OW_COCOS_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/cocos-engine")
 target_include_directories(cocos2d BEFORE PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
     "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${OW_BOX2D_ROOT}"
+    "${OW_XBOX360_DEPS_ROOT}/zlib"
+    "${OW_XBOX360_DEPS_ROOT}/libpng"
+    "${OW_XBOX360_DEPS_ROOT}/libjpeg-turbo"
+    "${OW_XBOX360_DEPS_ROOT}/freetype/include"
+    "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/freetype/include"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/include"
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/SDL-xenon/include"
+)
+target_compile_definitions(cocos2d PRIVATE
+    OW_XBOX360=1
+    OW_PLATFORM_XBOX360=1
+    LINUX=1
+    CC_ENABLE_SCRIPT_BINDING=0
+    CC_USE_TIFF=0
+    CC_USE_WEBP=0
+)
+target_link_libraries(cocos2d PRIVATE
+    freetype
+    zlibstatic
+    png_static
+    jpeg-static
 )
 target_compile_options(cocos2d PRIVATE
     -ffp-contract=off
