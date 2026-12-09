@@ -28,6 +28,9 @@
 #include "renderer/CCGLProgramState.h"
 #include "renderer/CCRenderer.h"
 #include "renderer/ccGLStateCache.h"
+#if defined(OW_XBOX360)
+#include "platform/xbox360/XboxRenderer.h"
+#endif
 
 USING_NS_CC;
 
@@ -125,6 +128,49 @@ inline const V2F_C4B_T2F_Triangle& localTriangle(const ArtDelegate& art, unsigne
     return i < kInlineTriangles ? art.triangles[i] : art.moreTriangles[i - kInlineTriangles];
 }
 
+#if defined(OW_XBOX360)
+inline Vec2 xboxTransformPoint(const Vec2& source, const Mat4& transform)
+{
+    Vec3 point(source.x, source.y, 0.0f);
+    transform.transformPoint(&point);
+    return Vec2(point.x, point.y);
+}
+
+inline openwheels::xbox360::renderer::SolidVertex xboxSolidVertex(
+    const Vec2& position,
+    const Color4B& color,
+    float opacity)
+{
+    return {
+        position.x,
+        position.y,
+        static_cast<float>(color.r) / 255.0f * opacity,
+        static_cast<float>(color.g) / 255.0f * opacity,
+        static_cast<float>(color.b) / 255.0f * opacity,
+        static_cast<float>(color.a) / 255.0f * opacity
+    };
+}
+
+inline void xboxSubmitSolidTriangles(
+    const std::vector<openwheels::xbox360::renderer::SolidVertex>& vertices)
+{
+    constexpr size_t kMaxBatch = 65532;
+    size_t offset = 0;
+    while (offset + 2 < vertices.size()) {
+        size_t count = std::min(kMaxBatch, vertices.size() - offset);
+        count -= count % 3;
+        if (count == 0)
+            break;
+        if (!openwheels::xbox360::renderer::drawSolidTriangles(
+                vertices.data() + offset, static_cast<uint32_t>(count))) {
+            CCLOGERROR("OpenWheels Xbox: FFDrawNode triangle submission failed");
+            break;
+        }
+        offset += count;
+    }
+}
+#endif
+
 }  // namespace
 
 // @005ae038
@@ -166,6 +212,7 @@ FFDrawNode::~FFDrawNode()
     free(_bufferGLLine);
     _bufferGLLine = nullptr;
 
+#if !defined(OW_XBOX360)
     glDeleteBuffers(1, &_vbo);
     glDeleteBuffers(1, &_vboGLLine);
     glDeleteBuffers(1, &_vboGLPoint);
@@ -181,6 +228,7 @@ FFDrawNode::~FFDrawNode()
         glDeleteVertexArrays(1, &_vaoGLPoint);
         _vao = _vaoGLLine = _vaoGLPoint = 0;
     }
+#endif
 }
 
 // @005ae2fc
@@ -235,13 +283,16 @@ bool FFDrawNode::init()
 {
     _blendFunc = BlendFunc::ALPHA_PREMULTIPLIED;
 
+#if !defined(OW_XBOX360)
     setGLProgramState(
         GLProgramState::getOrCreateWithGLProgramName(GLProgram::SHADER_NAME_POSITION_LENGTH_TEXTURE_COLOR));
+#endif
 
     ensureCapacity(512);
     ensureCapacityGLPoint(64);
     ensureCapacityGLLine(256);
 
+#if !defined(OW_XBOX360)
     if (Configuration::getInstance()->supportsShareableVAO())
     {
         glGenVertexArrays(1, &_vao);
@@ -323,6 +374,7 @@ bool FFDrawNode::init()
     }
 
     CHECK_GL_ERROR_DEBUG();
+#endif
 
     _dirty = true;
     _dirtyGLLine = true;
@@ -368,6 +420,25 @@ void FFDrawNode::draw(Renderer* renderer, const Mat4& transform, uint32_t flags)
 // @005aed8c
 void FFDrawNode::onDraw(const Mat4& transform, uint32_t /*flags*/)
 {
+#if defined(OW_XBOX360)
+    if (_bufferCount <= 0)
+        return;
+
+    const Mat4 mvp =
+        Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
+    openwheels::xbox360::renderer::setMvp(mvp.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
+
+    std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
+    vertices.reserve(static_cast<size_t>(_bufferCount));
+    const float opacity = static_cast<float>(_displayedOpacity) / 255.0f;
+    for (int i = 0; i < _bufferCount; ++i) {
+        const V2F_C4B_T2F& source = _buffer[i];
+        const Vec2 position = xboxTransformPoint(source.vertices, transform);
+        vertices.push_back(xboxSolidVertex(position, source.colors, opacity));
+    }
+    xboxSubmitSolidTriangles(vertices);
+#else
     getGLProgramState()->apply(transform);
     auto glProgram = this->getGLProgram();
     glProgram->setUniformLocationWith1f(glProgram->getUniformLocation("u_alpha"),
@@ -390,13 +461,10 @@ void FFDrawNode::onDraw(const Mat4& transform, uint32_t /*flags*/)
         GL::enableVertexAttribs(GL::VERTEX_ATTRIB_FLAG_POS_COLOR_TEX);
 
         glBindBuffer(GL_ARRAY_BUFFER, _vbo);
-        // vertex
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_POSITION, 2, GL_FLOAT, GL_FALSE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, vertices));
-        // color
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_COLOR, 4, GL_UNSIGNED_BYTE, GL_TRUE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, colors));
-        // texcoord
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_TEX_COORD, 2, GL_FLOAT, GL_FALSE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, texCoords));
     }
@@ -405,17 +473,57 @@ void FFDrawNode::onDraw(const Mat4& transform, uint32_t /*flags*/)
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     if (Configuration::getInstance()->supportsShareableVAO())
-    {
         GL::bindVAO(0);
-    }
 
     CC_INCREMENT_GL_DRAWN_BATCHES_AND_VERTICES(1, _bufferCount);
     CHECK_GL_ERROR_DEBUG();
+#endif
 }
+
 
 // @005aef98
 void FFDrawNode::onDrawGLLine(const Mat4& transform, uint32_t /*flags*/)
 {
+#if defined(OW_XBOX360)
+    if (_bufferCountGLLine < 2)
+        return;
+
+    const Mat4 projection =
+        Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
+    openwheels::xbox360::renderer::setMvp(projection.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
+
+    std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
+    const int segmentCount = _bufferCountGLLine / 2;
+    vertices.reserve(static_cast<size_t>(segmentCount) * 6);
+    const float opacity = static_cast<float>(_displayedOpacity) / 255.0f;
+    const float halfWidth = std::max(0.5f, _lineWidth * 0.5f);
+
+    for (int i = 0; i + 1 < _bufferCountGLLine; i += 2) {
+        const V2F_C4B_T2F& a = _bufferGLLine[i];
+        const V2F_C4B_T2F& b = _bufferGLLine[i + 1];
+        const Vec2 p0 = xboxTransformPoint(a.vertices, transform);
+        const Vec2 p1 = xboxTransformPoint(b.vertices, transform);
+        Vec2 direction = p1 - p0;
+        const float length = direction.length();
+        if (length <= 1e-5f)
+            continue;
+        direction *= (1.0f / length);
+        const Vec2 normal(-direction.y * halfWidth, direction.x * halfWidth);
+        const Vec2 a0 = p0 + normal;
+        const Vec2 a1 = p0 - normal;
+        const Vec2 b0 = p1 + normal;
+        const Vec2 b1 = p1 - normal;
+
+        vertices.push_back(xboxSolidVertex(a0, a.colors, opacity));
+        vertices.push_back(xboxSolidVertex(b0, b.colors, opacity));
+        vertices.push_back(xboxSolidVertex(b1, b.colors, opacity));
+        vertices.push_back(xboxSolidVertex(a0, a.colors, opacity));
+        vertices.push_back(xboxSolidVertex(b1, b.colors, opacity));
+        vertices.push_back(xboxSolidVertex(a1, a.colors, opacity));
+    }
+    xboxSubmitSolidTriangles(vertices);
+#else
     auto glProgram = GLProgramCache::getInstance()->getGLProgram(
         GLProgram::SHADER_NAME_POSITION_LENGTH_TEXTURE_COLOR);
     glProgram->use();
@@ -440,13 +548,10 @@ void FFDrawNode::onDrawGLLine(const Mat4& transform, uint32_t /*flags*/)
     {
         glBindBuffer(GL_ARRAY_BUFFER, _vboGLLine);
         GL::enableVertexAttribs(GL::VERTEX_ATTRIB_FLAG_POS_COLOR_TEX);
-        // vertex
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_POSITION, 2, GL_FLOAT, GL_FALSE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, vertices));
-        // color
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_COLOR, 4, GL_UNSIGNED_BYTE, GL_TRUE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, colors));
-        // texcoord
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_TEX_COORD, 2, GL_FLOAT, GL_FALSE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, texCoords));
     }
@@ -455,19 +560,48 @@ void FFDrawNode::onDrawGLLine(const Mat4& transform, uint32_t /*flags*/)
     glDrawArrays(GL_LINES, 0, _bufferCountGLLine);
 
     if (Configuration::getInstance()->supportsShareableVAO())
-    {
         GL::bindVAO(0);
-    }
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     CC_INCREMENT_GL_DRAWN_BATCHES_AND_VERTICES(1, _bufferCountGLLine);
-
     CHECK_GL_ERROR_DEBUG();
+#endif
 }
+
 
 // @005af26c
 void FFDrawNode::onDrawGLPoint(const Mat4& transform, uint32_t /*flags*/)
 {
+#if defined(OW_XBOX360)
+    if (_bufferCountGLPoint <= 0)
+        return;
+
+    const Mat4 projection =
+        Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
+    openwheels::xbox360::renderer::setMvp(projection.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
+
+    std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
+    vertices.reserve(static_cast<size_t>(_bufferCountGLPoint) * 6);
+    const float opacity = static_cast<float>(_displayedOpacity) / 255.0f;
+    for (int i = 0; i < _bufferCountGLPoint; ++i) {
+        const V2F_C4B_T2F& point = _bufferGLPoint[i];
+        const Vec2 center = xboxTransformPoint(point.vertices, transform);
+        const float half = std::max(0.5f, point.texCoords.u * 0.5f);
+        const Vec2 topLeft(center.x - half, center.y + half);
+        const Vec2 topRight(center.x + half, center.y + half);
+        const Vec2 bottomLeft(center.x - half, center.y - half);
+        const Vec2 bottomRight(center.x + half, center.y - half);
+
+        vertices.push_back(xboxSolidVertex(topLeft, point.colors, opacity));
+        vertices.push_back(xboxSolidVertex(topRight, point.colors, opacity));
+        vertices.push_back(xboxSolidVertex(bottomLeft, point.colors, opacity));
+        vertices.push_back(xboxSolidVertex(bottomLeft, point.colors, opacity));
+        vertices.push_back(xboxSolidVertex(topRight, point.colors, opacity));
+        vertices.push_back(xboxSolidVertex(bottomRight, point.colors, opacity));
+    }
+    xboxSubmitSolidTriangles(vertices);
+#else
     auto glProgram = GLProgramCache::getInstance()->getGLProgram(
         GLProgram::SHADER_NAME_POSITION_COLOR_TEXASPOINTSIZE);
     glProgram->use();
@@ -482,7 +616,6 @@ void FFDrawNode::onDrawGLPoint(const Mat4& transform, uint32_t /*flags*/)
         glBindBuffer(GL_ARRAY_BUFFER, _vboGLPoint);
         glBufferData(GL_ARRAY_BUFFER, sizeof(V2F_C4B_T2F) * _bufferCapacityGLPoint, _bufferGLPoint,
                      GL_STREAM_DRAW);
-
         _dirtyGLPoint = false;
     }
 
@@ -505,14 +638,12 @@ void FFDrawNode::onDrawGLPoint(const Mat4& transform, uint32_t /*flags*/)
     glDrawArrays(GL_POINTS, 0, _bufferCountGLPoint);
 
     if (Configuration::getInstance()->supportsShareableVAO())
-    {
         GL::bindVAO(0);
-    }
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
-
     CC_INCREMENT_GL_DRAWN_BATCHES_AND_VERTICES(1, _bufferCountGLPoint);
     CHECK_GL_ERROR_DEBUG();
+#endif
 }
 
 // @005af538

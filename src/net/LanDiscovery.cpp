@@ -171,8 +171,10 @@ private:
                 setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof(on));
                 sockaddr_in a = makeAddress(0, kDiscoveryPort);
                 if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0) {
+#if !defined(OW_PLATFORM_XBOX360)
                     int loop = 1;   // DWORD on Windows, int accepted on Linux
                     setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<const char*>(&loop), sizeof(loop));
+#endif
                     setNonBlocking(s);
                     _shared = s;
                     _joined.clear();
@@ -188,10 +190,12 @@ private:
                 setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof(on));
                 sockaddr_in a = makeAddress(0, 0);
                 bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a));
+#if !defined(OW_PLATFORM_XBOX360)
                 int loop = 1;   // DWORD on Windows, int accepted on Linux
                 setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<const char*>(&loop), sizeof(loop));
                 int ttl = 1;
                 setsockopt(s, IPPROTO_IP, IP_MULTICAST_TTL, reinterpret_cast<const char*>(&ttl), sizeof(ttl));
+#endif
                 setNonBlocking(s);
                 _sender = s;
             }
@@ -199,6 +203,7 @@ private:
     }
 
     void joinGroups() {
+#if !defined(OW_PLATFORM_XBOX360)
         if (_shared == kInvalidSocket) return;
         std::vector<uint32_t> targets;
         targets.push_back(0);   // INADDR_ANY: the default interface
@@ -212,6 +217,7 @@ private:
             setsockopt(_shared, IPPROTO_IP, IP_ADD_MEMBERSHIP, reinterpret_cast<const char*>(&m), sizeof(m));
             _joined.insert(itf);   // failures (already joined, no multicast) are not retried
         }
+#endif
     }
 
     std::string packet(const char* type) const {
@@ -226,6 +232,8 @@ private:
             o << "dev=" << _device << "\n";
 #if defined(__ANDROID__)
             o << "plat=phone\n";
+#elif defined(OW_PLATFORM_XBOX360)
+            o << "plat=xbox\n";
 #else
             o << "plat=pc\n";
 #endif
@@ -246,6 +254,7 @@ private:
 
     void broadcast(const std::string& data) {
         if (_sender == kInvalidSocket) return;
+#if !defined(OW_PLATFORM_XBOX360)
         // multicast once per interface
         for (const Interface& i : _interfaces) {
             in_addr itf;
@@ -253,6 +262,7 @@ private:
             setsockopt(_sender, IPPROTO_IP, IP_MULTICAST_IF, reinterpret_cast<const char*>(&itf), sizeof(itf));
             sendTo(data, _group, kDiscoveryPort);
         }
+#endif
         // directed broadcasts, the limited broadcast, loopback
         std::set<uint32_t> sent;
         for (const Interface& i : _interfaces) {
@@ -315,7 +325,10 @@ private:
         p.id = id;
         p.name = kv["name"].empty() ? kv["dev"] : kv["name"];
         p.device = kv["dev"];
-        p.platform = kv["plat"] == "phone" ? "phone" : "pc";
+        const std::string& platform = kv["plat"];
+        p.platform = platform == "phone" ? "phone"
+            : platform == "xbox" ? "xbox"
+            : "pc";
         p.port = static_cast<uint16_t>(port);
         p.services.clear();
         std::istringstream svc(kv["svc"]);

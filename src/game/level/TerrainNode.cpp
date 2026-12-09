@@ -4,6 +4,7 @@
 
 #include "TerrainNode.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -21,8 +22,57 @@
 #include "renderer/CCGLProgramState.h"
 #include "renderer/CCRenderer.h"
 #include "renderer/ccGLStateCache.h"
+#if defined(OW_XBOX360)
+#include "platform/xbox360/XboxRenderer.h"
+#endif
 
 USING_NS_CC;
+
+namespace {
+#if defined(OW_XBOX360)
+inline Vec2 xboxTerrainTransformPoint(const Vec2& source, const Mat4& transform)
+{
+    Vec3 point(source.x, source.y, 0.0f);
+    transform.transformPoint(&point);
+    return Vec2(point.x, point.y);
+}
+
+inline openwheels::xbox360::renderer::SolidVertex xboxTerrainSolidVertex(
+    const Vec2& position,
+    const Color4B& color,
+    float opacity)
+{
+    return {
+        position.x,
+        position.y,
+        static_cast<float>(color.r) / 255.0f * opacity,
+        static_cast<float>(color.g) / 255.0f * opacity,
+        static_cast<float>(color.b) / 255.0f * opacity,
+        static_cast<float>(color.a) / 255.0f * opacity
+    };
+}
+
+inline void xboxTerrainSubmit(
+    const std::vector<openwheels::xbox360::renderer::SolidVertex>& vertices)
+{
+    constexpr size_t kMaxBatch = 65532;
+    size_t offset = 0;
+    while (offset + 2 < vertices.size()) {
+        size_t count = std::min(kMaxBatch, vertices.size() - offset);
+        count -= count % 3;
+        if (count == 0)
+            break;
+        if (!openwheels::xbox360::renderer::drawSolidTriangles(
+                vertices.data() + offset, static_cast<uint32_t>(count))) {
+            CCLOGERROR("OpenWheels Xbox: TerrainNode triangle submission failed");
+            break;
+        }
+        offset += count;
+    }
+}
+#endif
+
+}
 
 // @00634004
 TerrainNode::TerrainNode(float lineWidth)
@@ -61,6 +111,7 @@ TerrainNode::~TerrainNode()
     free(_bufferGLLine);
     _bufferGLLine = nullptr;
 
+#if !defined(OW_XBOX360)
     glDeleteBuffers(1, &_vbo);
     glDeleteBuffers(1, &_vboGLLine);
     glDeleteBuffers(1, &_vboGLPoint);
@@ -76,6 +127,7 @@ TerrainNode::~TerrainNode()
         glDeleteVertexArrays(1, &_vaoGLPoint);
         _vao = _vaoGLLine = _vaoGLPoint = 0;
     }
+#endif
 }
 
 // @006342c8
@@ -130,13 +182,16 @@ bool TerrainNode::init()
 {
     _blendFunc = BlendFunc::ALPHA_PREMULTIPLIED;
 
+#if !defined(OW_XBOX360)
     setGLProgramState(GLProgramState::getOrCreateWithGLProgramName(
         GLProgram::SHADER_NAME_POSITION_LENGTH_TEXTURE_COLOR));
+#endif
 
     ensureCapacity(512);
     ensureCapacityGLPoint(64);
     ensureCapacityGLLine(256);
 
+#if !defined(OW_XBOX360)
     // DrawNode::setupBuffer(), inlined.
     if (Configuration::getInstance()->supportsShareableVAO())
     {
@@ -209,6 +264,8 @@ bool TerrainNode::init()
         glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
 
+#endif
+
     _dirty = true;
     _dirtyGLLine = true;
     _dirtyGLPoint = true;
@@ -251,6 +308,26 @@ void TerrainNode::draw(Renderer* renderer, const Mat4& transform, uint32_t flags
 // @00634d58
 void TerrainNode::onDraw(const Mat4& transform, uint32_t flags)
 {
+#if defined(OW_XBOX360)
+    (void)flags;
+    if (_bufferCount <= 0)
+        return;
+
+    const Mat4 projection =
+        Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
+    openwheels::xbox360::renderer::setMvp(projection.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
+
+    std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
+    vertices.reserve(static_cast<size_t>(_bufferCount));
+    const float opacity = static_cast<float>(_displayedOpacity) / 255.0f;
+    for (int i = 0; i < _bufferCount; ++i) {
+        const V2F_C4B_T2F& source = _buffer[i];
+        const Vec2 position = xboxTerrainTransformPoint(source.vertices, transform);
+        vertices.push_back(xboxTerrainSolidVertex(position, source.colors, opacity));
+    }
+    xboxTerrainSubmit(vertices);
+#else
     getGLProgramState()->apply(transform);
     auto glProgram = this->getGLProgram();
     glProgram->setUniformLocationWith1f(glProgram->getUniformLocation("u_alpha"),
@@ -270,7 +347,6 @@ void TerrainNode::onDraw(const Mat4& transform, uint32_t flags)
     else
     {
         GL::enableVertexAttribs(GL::VERTEX_ATTRIB_FLAG_POS_COLOR_TEX);
-
         glBindBuffer(GL_ARRAY_BUFFER, _vbo);
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_POSITION, 2, GL_FLOAT, GL_FALSE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, vertices));
@@ -282,27 +358,60 @@ void TerrainNode::onDraw(const Mat4& transform, uint32_t flags)
 
     glDrawArrays(GL_TRIANGLES, 0, _bufferCount);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
-
     if (Configuration::getInstance()->supportsShareableVAO())
-    {
         GL::bindVAO(0);
-    }
-
     CC_INCREMENT_GL_DRAWN_BATCHES_AND_VERTICES(1, _bufferCount);
+#endif
 }
+
 
 // @00634f64
 void TerrainNode::onDrawGLLine(const Mat4& transform, uint32_t flags)
 {
+#if defined(OW_XBOX360)
+    (void)flags;
+    if (_bufferCountGLLine < 2)
+        return;
+
+    const Mat4 projection =
+        Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
+    openwheels::xbox360::renderer::setMvp(projection.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
+
+    std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
+    const float opacity = static_cast<float>(_displayedOpacity) / 255.0f;
+    const float halfWidth = std::max(0.5f, _lineWidth * 0.5f);
+    vertices.reserve(static_cast<size_t>(_bufferCountGLLine / 2) * 6);
+
+    for (int i = 0; i + 1 < _bufferCountGLLine; i += 2) {
+        const V2F_C4B_T2F& a = _bufferGLLine[i];
+        const V2F_C4B_T2F& b = _bufferGLLine[i + 1];
+        const Vec2 p0 = xboxTerrainTransformPoint(a.vertices, transform);
+        const Vec2 p1 = xboxTerrainTransformPoint(b.vertices, transform);
+        Vec2 direction = p1 - p0;
+        const float length = direction.length();
+        if (length <= 1e-5f)
+            continue;
+        direction *= (1.0f / length);
+        const Vec2 normal(-direction.y * halfWidth, direction.x * halfWidth);
+        const Vec2 a0 = p0 + normal, a1 = p0 - normal;
+        const Vec2 b0 = p1 + normal, b1 = p1 - normal;
+        vertices.push_back(xboxTerrainSolidVertex(a0, a.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(b0, b.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(b1, b.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(a0, a.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(b1, b.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(a1, a.colors, opacity));
+    }
+    xboxTerrainSubmit(vertices);
+#else
     auto glProgram = GLProgramCache::getInstance()->getGLProgram(
         GLProgram::SHADER_NAME_POSITION_LENGTH_TEXTURE_COLOR);
     glProgram->use();
     glProgram->setUniformsForBuiltins(transform);
     glProgram->setUniformLocationWith1f(glProgram->getUniformLocation("u_alpha"),
                                         _displayedOpacity / 255.0);
-
     GL::blendFunc(_blendFunc.src, _blendFunc.dst);
-
     if (_dirtyGLLine)
     {
         glBindBuffer(GL_ARRAY_BUFFER, _vboGLLine);
@@ -311,9 +420,7 @@ void TerrainNode::onDrawGLLine(const Mat4& transform, uint32_t flags)
         _dirtyGLLine = false;
     }
     if (Configuration::getInstance()->supportsShareableVAO())
-    {
         GL::bindVAO(_vaoGLLine);
-    }
     else
     {
         glBindBuffer(GL_ARRAY_BUFFER, _vboGLLine);
@@ -325,31 +432,56 @@ void TerrainNode::onDrawGLLine(const Mat4& transform, uint32_t flags)
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_TEX_COORD, 2, GL_FLOAT, GL_FALSE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, texCoords));
     }
-
     glLineWidth(_lineWidth);
     glDrawArrays(GL_LINES, 0, _bufferCountGLLine);
-
     if (Configuration::getInstance()->supportsShareableVAO())
-    {
         GL::bindVAO(0);
-    }
-
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     CC_INCREMENT_GL_DRAWN_BATCHES_AND_VERTICES(1, _bufferCountGLLine);
+#endif
 }
+
 
 // @00635238
 void TerrainNode::onDrawGLPoint(const Mat4& transform, uint32_t flags)
 {
+#if defined(OW_XBOX360)
+    (void)flags;
+    if (_bufferCountGLPoint <= 0)
+        return;
+
+    const Mat4 projection =
+        Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
+    openwheels::xbox360::renderer::setMvp(projection.m);
+    (void)openwheels::xbox360::renderer::setBlendFunction(_blendFunc.src, _blendFunc.dst);
+
+    std::vector<openwheels::xbox360::renderer::SolidVertex> vertices;
+    const float opacity = static_cast<float>(_displayedOpacity) / 255.0f;
+    vertices.reserve(static_cast<size_t>(_bufferCountGLPoint) * 6);
+    for (int i = 0; i < _bufferCountGLPoint; ++i) {
+        const V2F_C4B_T2F& point = _bufferGLPoint[i];
+        const Vec2 center = xboxTerrainTransformPoint(point.vertices, transform);
+        const float half = std::max(0.5f, point.texCoords.u * 0.5f);
+        const Vec2 tl(center.x - half, center.y + half);
+        const Vec2 tr(center.x + half, center.y + half);
+        const Vec2 bl(center.x - half, center.y - half);
+        const Vec2 br(center.x + half, center.y - half);
+        vertices.push_back(xboxTerrainSolidVertex(tl, point.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(tr, point.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(bl, point.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(bl, point.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(tr, point.colors, opacity));
+        vertices.push_back(xboxTerrainSolidVertex(br, point.colors, opacity));
+    }
+    xboxTerrainSubmit(vertices);
+#else
     auto glProgram = GLProgramCache::getInstance()->getGLProgram(
         GLProgram::SHADER_NAME_POSITION_COLOR_TEXASPOINTSIZE);
     glProgram->use();
     glProgram->setUniformsForBuiltins(transform);
     glProgram->setUniformLocationWith1f(glProgram->getUniformLocation("u_alpha"),
                                         _displayedOpacity / 255.0);
-
     GL::blendFunc(_blendFunc.src, _blendFunc.dst);
-
     if (_dirtyGLPoint)
     {
         glBindBuffer(GL_ARRAY_BUFFER, _vboGLPoint);
@@ -357,11 +489,8 @@ void TerrainNode::onDrawGLPoint(const Mat4& transform, uint32_t flags)
                      GL_STREAM_DRAW);
         _dirtyGLPoint = false;
     }
-
     if (Configuration::getInstance()->supportsShareableVAO())
-    {
         GL::bindVAO(_vaoGLPoint);
-    }
     else
     {
         glBindBuffer(GL_ARRAY_BUFFER, _vboGLPoint);
@@ -373,16 +502,12 @@ void TerrainNode::onDrawGLPoint(const Mat4& transform, uint32_t flags)
         glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_TEX_COORD, 2, GL_FLOAT, GL_FALSE,
                               sizeof(V2F_C4B_T2F), (GLvoid*)offsetof(V2F_C4B_T2F, texCoords));
     }
-
     glDrawArrays(GL_POINTS, 0, _bufferCountGLPoint);
-
     if (Configuration::getInstance()->supportsShareableVAO())
-    {
         GL::bindVAO(0);
-    }
-
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     CC_INCREMENT_GL_DRAWN_BATCHES_AND_VERTICES(1, _bufferCountGLPoint);
+#endif
 }
 
 // @00635504

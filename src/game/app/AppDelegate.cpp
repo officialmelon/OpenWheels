@@ -3,11 +3,19 @@
 #include "IAPController.h"
 #include "PrivacyPolicyScene.h"
 #include "Settings.h"
+#if defined(OW_PLATFORM_XBOX360)
+#include "audio/include/AudioEngine.h"
+#endif
 #include "qol/QoL.h"  // QOL (PC addition)
 #include "qol/ColorFilter.h"
 #include "input/Gamepad.h"  // PAD (PC addition)
 #include "restored/Restored.h"  // RESTORED (PC addition)
 #include "net/NetLevels.h"  // NET (PC addition)
+#if defined(OW_PLATFORM_XBOX360)
+#include "platform/xbox360/XboxFileUtils.h"
+#include "platform/xbox360/XboxGLView.h"
+#include "platform/xbox360/XboxSaveStore.h"
+#endif
 
 #include "sdkbox/PluginReview.h"
 
@@ -22,6 +30,15 @@ AppDelegate::AppDelegate()
 AppDelegate::~AppDelegate()
 {
     net::stopLevelSharing();  // NET (PC addition): joins the network thread
+#if defined(OW_PLATFORM_XBOX360)
+    // Stop audio workers and voices while storage and FileUtils are still alive.
+    experimental::AudioEngine::end();
+    // UserDefault writes values synchronously here; destroy it and FileUtils
+    // while the save drive is still mounted. XAM unmount performs the package flush.
+    UserDefault::destroyInstance();
+    FileUtils::destroyInstance();
+    (void)openwheels::xbox360::storage::unmount();
+#endif
 }
 
 // @0057ce5c
@@ -35,11 +52,27 @@ void AppDelegate::initGLContextAttrs()
 // @0057cebc
 bool AppDelegate::applicationDidFinishLaunching()
 {
+#if defined(OW_PLATFORM_XBOX360)
+    // XAM mounts the title's save package before Cocos or UserDefault reads paths.
+    if (!openwheels::xbox360::storage::mount())
+        return false;
+    if (!openwheels::xbox360::platform::installFileUtils())
+    {
+        (void)openwheels::xbox360::storage::unmount();
+        return false;
+    }
+#endif
     auto director = Director::getInstance();
     auto glview = director->getOpenGLView();
     if (!glview)
     {
+#if defined(OW_PLATFORM_XBOX360)
+        glview = GLViewXSDK::create();
+#else
         glview = GLViewImpl::create("hwcpp");
+#endif
+        if (!glview)
+            return false;
         director->setOpenGLView(glview);
     }
 

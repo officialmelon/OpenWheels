@@ -1,0 +1,186 @@
+name: Xbox 360 xsdk bootstrap
+
+on:
+  push:
+    paths:
+      - "xbox360/**"
+      - "src/**"
+      - "CMakeLists.txt"
+      - "src/input/Gamepad.cpp"
+      - "src/input/Gamepad.h"
+      - "src/input/Tilt.h"
+      - "src/platform/xbox360/**"
+      - "thirdparty/box2d/**"
+      - "docs/XBOX360.md"
+      - "tools/fetch_engine.sh"
+      - "tools/patch_cocos_xbox360.py"
+      - "tools/prepare_xbox_assets.py"
+      - "thirdparty/patches/**"
+      - ".github/workflows/xbox360-bootstrap.yml"
+  pull_request:
+    paths:
+      - "xbox360/**"
+      - "src/**"
+      - "CMakeLists.txt"
+      - "src/input/Gamepad.cpp"
+      - "src/input/Gamepad.h"
+      - "src/input/Tilt.h"
+      - "src/platform/xbox360/**"
+      - "thirdparty/box2d/**"
+      - "thirdparty/patches/**"
+      - "docs/XBOX360.md"
+      - "tools/fetch_engine.sh"
+      - "tools/patch_cocos_xbox360.py"
+      - "tools/prepare_xbox_assets.py"
+      - ".github/workflows/xbox360-bootstrap.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xbox360-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the xsdk C++ toolchain, Cocos engine and OpenWheels game
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out OpenWheels
+        uses: actions/checkout@v4
+
+      - name: Check out xsdk
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/xsdk
+          ref: main
+          path: xsdk
+
+      - name: Check out SDL3-Xenon audio platform
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/SDL-xenon
+          ref: xenon
+          path: thirdparty/SDL-xenon
+
+      - name: Check out FAudio-Xenon mixer
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/FAudio-xenon
+          ref: xenon
+          path: thirdparty/FAudio-xenon
+
+      - name: Check out XSDK-compatible glslang
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/glslang-xenon
+          ref: xenon
+          path: glslang-xenon
+
+      - name: Install xsdk toolchain build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev \
+            curl xz-utils patch python3 cmake ninja-build libglew-dev libfreetype-dev
+
+      - name: Fetch Cocos2d-x 3.17.2 and v3-deps-158
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools/fetch_engine.sh
+
+      - name: Apply the Cocos Xenos renderer and texture patch
+        run: |
+          set -euo pipefail
+          python3 tools/patch_cocos_xbox360.py --cocos thirdparty/cocos2d-x
+
+      - name: Restore xsdk PowerPC toolchain cache
+        id: xsdk-toolchain-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/xsdk-gcc
+          key: xsdk-powerpc-toolchain-${{ runner.os }}-${{ hashFiles('xsdk/tools/toolchain/**') }}
+
+      - name: Build xsdk PowerPC C and C++ toolchain
+        if: steps.xsdk-toolchain-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="$RUNNER_TEMP/xsdk-gcc" \
+          WORK="$RUNNER_TEMP/xsdk-gcc-work" \
+          JOBS="$(nproc)" \
+            bash xsdk/tools/toolchain/build.sh
+
+      - name: Save xsdk PowerPC toolchain cache
+        if: steps.xsdk-toolchain-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/xsdk-gcc
+          key: xsdk-powerpc-toolchain-${{ runner.os }}-${{ hashFiles('xsdk/tools/toolchain/**') }}
+
+      - name: Verify xsdk C and C++ compilers
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-gcc"
+          test -x "$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-g++"
+          "$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-g++" --version
+
+      - name: Build xsdk runtime and shader compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C xsdk \
+            TOOLCHAIN="$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-" \
+            -j"$(nproc)" build/libxsdk.a build/host/libxsc.so
+          test -s xsdk/build/libxsdk.a
+          test -s xsdk/build/host/libxsc.so
+
+      - name: Build glslang for XSDK shaders
+        shell: bash
+        working-directory: glslang-xenon
+        run: |
+          set -euo pipefail
+          python3 update_glslang_sources.py
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_OPT=ON \
+            -DSPIRV_SKIP_EXECUTABLES=ON \
+            -DGLSLANG_TESTS=OFF
+          cmake --build build --target glslang-standalone -j"$(nproc)"
+          install -D build/StandAlone/glslang "$RUNNER_TEMP/xsdk-gcc/bin/glslang"
+          "$RUNNER_TEMP/xsdk-gcc/bin/glslang" --version
+
+      - name: Configure OpenWheels Xbox bootstrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S xbox360 -B build/xbox360 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/xsdk/cmake/xsdk.cmake" \
+            -DXSDK_TOOLCHAIN="$RUNNER_TEMP/xsdk-gcc" \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build and verify game and diagnostic XEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build build/xbox360 --parallel "$(nproc)"
+          test -s build/xbox360/OpenWheelsXboxGame.xex
+          test -s build/xbox360/OpenWheelsXboxProbe.xex
+          echo "OpenWheels game XEX: $(wc -c < build/xbox360/OpenWheelsXboxGame.xex) bytes"
+          echo "Diagnostic probe XEX: $(wc -c < build/xbox360/OpenWheelsXboxProbe.xex) bytes"
+
+      - name: Upload Xbox 360 XEX files
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwheels-xbox360-xex
+          path: |
+            build/xbox360/OpenWheelsXboxGame.xex
+            build/xbox360/OpenWheelsXboxProbe.xex
+          if-no-files-found: error
+          retention-days: 30

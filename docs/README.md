@@ -5,6 +5,8 @@
 * [FEATURES.md](FEATURES.md) — the feature tour with screenshots, and the default controls.
 * [BUILDING.md](BUILDING.md) — building from source on every platform, the game files you need,
   command-line options, and the project layout.
+* [XBOX360.md](XBOX360.md) — experimental Xbox 360 xsdk bootstrap status and the work still needed
+  for a playable port.
 
 ## Overview and reconstruction
 
