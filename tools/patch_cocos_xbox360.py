@@ -933,7 +933,7 @@ def patch_gl_programs(cocos: Path) -> None:
     replacements = [
         (
             "GLProgram::~GLProgram()\n{\n",
-            "bool GLProgram::initWithByteArrays(const GLchar* vShaderByteArray, const GLchar* fShaderByteArray, const std::string& compileTimeHeaders, const std::string& compileTimeDefines)\n{\n",
+            "bool GLProgram::initWithByteArrays(const GLchar* vShaderByteArray, const GLchar* fShaderByteArray)\n{\n",
             "    _program = 0;\n"
             "    _vertShader = 0;\n"
             "    _fragShader = 0;\n"
