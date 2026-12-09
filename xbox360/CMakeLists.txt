@@ -93,6 +93,10 @@ set(FT_DISABLE_BZIP2 ON CACHE BOOL "Disable FreeType bzip2 backend" FORCE)
 set(FT_DISABLE_PNG ON CACHE BOOL "Disable FreeType PNG backend" FORCE)
 set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "Disable FreeType HarfBuzz backend" FORCE)
 set(FT_DISABLE_BROTLI ON CACHE BOOL "Disable FreeType Brotli backend" FORCE)
+# CMake 4 removed compatibility policies older than 3.5. The pinned
+# libjpeg-turbo 2.1.5.1 project still declares 2.8.12; request the supported
+# 3.5 policy baseline for child projects without downgrading this toolchain.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build Xbox dependencies statically" FORCE)
 add_subdirectory("${OW_XBOX360_DEPS_ROOT}/freetype" "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/freetype")
 
