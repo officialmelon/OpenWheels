@@ -125,7 +125,9 @@ foreach(host_tool cjpeg-static djpeg-static jpegtran-static rdjpgcom wrjpgcom)
         set_target_properties(${host_tool} PROPERTIES EXCLUDE_FROM_ALL TRUE)
     endif()
 endforeach()
-target_include_directories(jpeg-static PUBLIC
+# These source/build-tree headers are for jpeg-static's own compilation;
+# Cocos receives its include directories separately below.
+target_include_directories(jpeg-static PRIVATE
     "${OW_XBOX360_DEPS_ROOT}/libjpeg-turbo"
     "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/libjpeg-turbo"
 )
