@@ -12,8 +12,10 @@ on:
       - "src/platform/xbox360/**"
       - "thirdparty/box2d/**"
       - "docs/XBOX360.md"
+      - "tools/fetch_engine.sh"
       - "tools/patch_cocos_xbox360.py"
       - "tools/prepare_xbox_assets.py"
+      - "thirdparty/patches/**"
       - ".github/workflows/xbox360-bootstrap.yml"
   pull_request:
     paths:
@@ -25,7 +27,11 @@ on:
       - "src/input/Tilt.h"
       - "src/platform/xbox360/**"
       - "thirdparty/box2d/**"
+      - "thirdparty/patches/**"
       - "docs/XBOX360.md"
+      - "tools/fetch_engine.sh"
+      - "tools/patch_cocos_xbox360.py"
+      - "tools/prepare_xbox_assets.py"
       - ".github/workflows/xbox360-bootstrap.yml"
   workflow_dispatch:
 
