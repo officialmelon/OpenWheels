@@ -32,13 +32,20 @@ def wrap_xbox_function(
     if end < 0:
         raise RuntimeError(f"{label}: next function boundary not found")
     original = source[start:end]
+    original_body = original[len(signature):]
+    closing_brace = original_body.rfind("}")
+    if closing_brace < 0:
+        raise RuntimeError(f"{label}: function closing brace not found")
+    shared_tail = original_body[closing_brace:]
+    original_body = original_body[:closing_brace]
     replacement = (
         signature
         + "#if defined(OW_XBOX360)\n"
         + xbox_body
         + "#else\n"
-        + original[len(signature):]
-        + "#endif\n\n"
+        + original_body
+        + "#endif\n"
+        + shared_tail
     )
     return source[:start] + replacement + source[end:]
 
