@@ -678,6 +678,193 @@ def patch_director(path: Path) -> None:
     source = replace_once(source, old_blend, new_blend, "CCDirector Xenos alpha blend")
     path.write_text(source, encoding="utf-8")
 
+
+
+def patch_engine_platform(cocos: Path) -> None:
+    """Teach pinned Cocos 3.17.2 to build its engine library for XSDK.
+
+    XSDK deliberately reports CMAKE_SYSTEM_NAME=Generic. The stock Cocos
+    detector rejects that platform, and pretending to be Linux selects X11,
+    GLFW, OpenGL and FMOD. This selects only POSIX-compatible Cocos pieces
+    and the Xbox application/file/view adapters supplied by OpenWheels.
+    """
+    config_define = cocos / "cmake/Modules/CocosConfigDefine.cmake"
+    source = config_define.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        ' if(\${CMAKE_SYSTEM_NAME} MATCHES "Windows")\n',
+        ' if(OW_XBOX360 AND CMAKE_SYSTEM_NAME STREQUAL "Generic")\n'
+        '     set(PLATFORM_FOLDER linux)\n'
+        ' elseif(\${CMAKE_SYSTEM_NAME} MATCHES "Windows")\n',
+        "Cocos CMake XSDK target detection",
+    )
+    source = replace_once(
+        source,
+        '    if(APPLE)\n'
+        '        target_compile_definitions(\${target} PUBLIC __APPLE__)\n',
+        '    if(OW_XBOX360)\n'
+        '        target_compile_definitions(\${target} PUBLIC LINUX=1 _GNU_SOURCE OW_XBOX360=1 OW_PLATFORM_XBOX360=1)\n'
+        '    elseif(APPLE)\n'
+        '        target_compile_definitions(\${target} PUBLIC __APPLE__)\n',
+        "Cocos engine Xbox compile definitions",
+    )
+    config_define.write_text(source, encoding="utf-8")
+
+    config_depend = cocos / "cmake/Modules/CocosConfigDepend.cmake"
+    source = config_depend.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "    if(WINDOWS)\n",
+        "    if(OW_XBOX360)\n"
+        "        # XSDK supplies the console runtime; never link host X11/GL/GTK libraries.\n"
+        "    elseif(WINDOWS)\n",
+        "Cocos engine Xbox system-library selection",
+    )
+    config_depend.write_text(source, encoding="utf-8")
+
+    platform_cmake = cocos / "cocos/platform/CMakeLists.txt"
+    source = platform_cmake.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "elseif(LINUX)\n\n    if(NOT CMAKE_CROSSCOMPILING)\n",
+        "elseif(OW_XBOX360)\n"
+        "    # Cocos still needs POSIX-compatible headers, common helpers and\n"
+        "    # FreeType text rasterization. Window, GLView and FileUtils implementations\n"
+        "    # are supplied by OpenWheels' XSDK platform adapters.\n"
+        "    set(COCOS_PLATFORM_SPECIFIC_HEADER\n"
+        "        platform/linux/CCApplication-linux.h\n"
+        "        platform/linux/CCGL-linux.h\n"
+        "        platform/linux/CCStdC-linux.h\n"
+        "        platform/linux/CCFileUtils-linux.h\n"
+        "        platform/linux/CCPlatformDefine-linux.h\n"
+        "    )\n"
+        "    set(COCOS_PLATFORM_SPECIFIC_SRC\n"
+        "        platform/linux/CCStdC-linux.cpp\n"
+        "        platform/linux/CCFileUtils-linux.cpp\n"
+        "        platform/linux/CCCommon-linux.cpp\n"
+        "        platform/linux/CCDevice-linux.cpp\n"
+        "    )\n"
+        "elseif(LINUX)\n\n    if(NOT CMAKE_CROSSCOMPILING)\n",
+        "Cocos engine Xbox platform source selection",
+    )
+    platform_cmake.write_text(source, encoding="utf-8")
+
+    audio_cmake = cocos / "cocos/audio/CMakeLists.txt"
+    source = audio_cmake.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "elseif(LINUX)\n    set(COCOS_AUDIO_PLATFORM_HEADER\n",
+        "elseif(OW_XBOX360)\n"
+        "    # AudioEngine.cpp includes the XSDK/FAudio implementation selected\n"
+        "    # by patch_audio_engine(); do not compile Linux FMOD/OpenAL sources.\n"
+        "    set(COCOS_AUDIO_PLATFORM_HEADER)\n"
+        "    set(COCOS_AUDIO_PLATFORM_SRC)\n\n"
+        "elseif(LINUX)\n    set(COCOS_AUDIO_PLATFORM_HEADER\n",
+        "Cocos engine Xbox audio source selection",
+    )
+    audio_cmake.write_text(source, encoding="utf-8")
+
+    cocos_root = cocos / "CMakeLists.txt"
+    source = cocos_root.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "set(BUILD_LUA_LIBS ON)\nset(BUILD_JS_LIBS ON)\n",
+        "if(OW_XBOX360)\n"
+        "  set(BUILD_LUA_LIBS OFF)\n"
+        "  set(BUILD_JS_LIBS OFF)\n"
+        "else()\n"
+        "  set(BUILD_LUA_LIBS ON)\n"
+        "  set(BUILD_JS_LIBS ON)\n"
+        "endif()\n",
+        "Cocos engine disable unused scripting runtimes on Xbox",
+    )
+    cocos_root.write_text(source, encoding="utf-8")
+
+    external_cmake = cocos / "external/CMakeLists.txt"
+    source = external_cmake.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "if(MACOSX OR ANDROID OR WINDOWS)\n",
+        "if(MACOSX OR ANDROID OR WINDOWS OR OW_XBOX360)\n",
+        "Cocos external zlib target for Xbox",
+    )
+    external_cmake.write_text(source, encoding="utf-8")
+
+    # The Linux text rasterizer is usable with packaged fonts, but X11 and
+    # Fontconfig are desktop services that do not exist on an Xbox console.
+    device = cocos / "cocos/platform/linux/CCDevice-linux.cpp"
+    source = device.read_text(encoding="utf-8")
+    source = replace_once(source, "#include <X11/Xlib.h>\n", "", "Xbox Device remove X11")
+    source = replace_once(
+        source, "#include <fontconfig/fontconfig.h>\n", "", "Xbox Device remove Fontconfig"
+    )
+    source = replace_once(
+        source,
+        "int Device::getDPI()\n{\n",
+        "int Device::getDPI()\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    return 96;\n"
+        "#else\n",
+        "Xbox Device fixed DPI",
+    )
+    source = replace_once(
+        source,
+        "\n}\n\nvoid Device::setAccelerometerEnabled",
+        "\n#endif\n}\n\nvoid Device::setAccelerometerEnabled",
+        "Xbox Device close DPI conditional",
+    )
+    source = replace_once(
+        source, "        FcInit();\n", "", "Xbox Device remove Fontconfig initialization"
+    )
+    source = replace_once(
+        source, "        FcFini();\n", "", "Xbox Device remove Fontconfig shutdown"
+    )
+    method_start = "    std::string getFontFile(const char* family_name) {\n"
+    method_end = "\n    bool getBitmap("
+    start = source.find(method_start)
+    end = source.find(method_end, start + len(method_start))
+    if start < 0 or end < 0 or source.count(method_start) != 1:
+        raise RuntimeError("Xbox Device packaged-font resolver: expected one getFontFile method")
+    method = (
+        "    std::string getFontFile(const char* family_name) {\n"
+        "        std::string fontPath = family_name;\n"
+        "        auto cached = fontCache.find(fontPath);\n"
+        "        if (cached != fontCache.end())\n"
+        "            return cached->second;\n"
+        "\n"
+        "        // Xbox has no system Fontconfig database. Resolve only files\n"
+        "        // shipped with the title; family names map to <family>.ttf.\n"
+        "        std::string candidate = fontPath;\n"
+        "        std::string lowerCasePath = candidate;\n"
+        "        std::transform(lowerCasePath.begin(), lowerCasePath.end(), lowerCasePath.begin(), ::tolower);\n"
+        "        if (lowerCasePath.find(\".ttf\") == std::string::npos)\n"
+        "            candidate += \".ttf\";\n"
+        "        candidate = cocos2d::FileUtils::getInstance()->fullPathForFilename(candidate.c_str());\n"
+        "        FILE *f = fopen(candidate.c_str(), \"rb\");\n"
+        "        if (f) {\n"
+        "            fclose(f);\n"
+        "            fontCache.insert(std::make_pair(fontPath, candidate));\n"
+        "            return candidate;\n"
+        "        }\n"
+        "        return fontPath;\n"
+        "    }\n"
+    )
+    source = source[:start] + method + source[end:]
+    source = replace_once(
+        source,
+        "        if ( FT_New_Face(library, fontfile.c_str(), 0, &face) ) {\n"
+        "            //no valid font found use default\n"
+        "            if ( FT_New_Face(library, \"/usr/share/fonts/truetype/freefont/FreeSerif.ttf\", 0, &face) ) {\n"
+        "                return false;\n"
+        "            }\n"
+        "        }\n",
+        "        // System fonts are not available on console; assets must carry the TTF.\n"
+        "        if (FT_New_Face(library, fontfile.c_str(), 0, &face))\n"
+        "            return false;\n",
+        "Xbox Device require packaged TTF",
+    )
+    device.write_text(source, encoding="utf-8")
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
@@ -690,8 +877,16 @@ def main() -> None:
     audio = cocos / "cocos/audio/AudioEngine.cpp"
     configuration = cocos / "cocos/base/CCConfiguration.cpp"
     required = (renderer, texture, glview, director, audio, configuration)
-    if not all(path.is_file() for path in required):
-        raise SystemExit(f"not a Cocos2d-x source tree: {cocos}")
+    engine_required = (
+        cocos / "cmake/Modules/CocosConfigDefine.cmake",
+        cocos / "cmake/Modules/CocosConfigDepend.cmake",
+        cocos / "cocos/platform/CMakeLists.txt",
+        cocos / "cocos/audio/CMakeLists.txt",
+        cocos / "cocos/platform/linux/CCDevice-linux.cpp",
+        cocos / "external/CMakeLists.txt",
+    )
+    if not all(path.is_file() for path in required + engine_required):
+        raise SystemExit(f"not a complete Cocos2d-x + v3-deps-158 source tree: {cocos}")
     patch_renderer(renderer)
     patch_renderer_init(renderer)
     patch_texture2d(texture)
@@ -699,7 +894,8 @@ def main() -> None:
     patch_director(director)
     patch_configuration(configuration)
     patch_audio_engine(audio)
-    print("Applied XSDK/Xenos renderer, device, capability, view, director and audio patches")
+    patch_engine_platform(cocos)
+    print("Applied XSDK/Xenos renderer, Cocos engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
