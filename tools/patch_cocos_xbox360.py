@@ -717,12 +717,11 @@ def patch_director(path: Path) -> None:
 
 
 def patch_console(cocos: Path) -> None:
-    """Drop an unused Unix-domain socket header from the TCP debug console.
+    """Keep normal logging but omit unsupported Unix socket/ioctl facilities.
 
-    CCConsole only implements its optional TCP listener here; it does not use
-    sockaddr_un or any AF_UNIX API. The XSDK sysroot omits sys/un.h, so keeping
-    this unused desktop include prevents an otherwise portable source file
-    from compiling for Xenon.
+    CCConsole's optional TCP debug listener does not use AF_UNIX. The Xbox
+    sysroot has no sys/un.h or sys/ioctl.h, and its select/read path is enough
+    to detect a disconnected client once readBytes treats EOF as failure.
     """
     path = cocos / "cocos/base/CCConsole.cpp"
     source = path.read_text(encoding="utf-8")
@@ -732,6 +731,49 @@ def patch_console(cocos: Path) -> None:
         "",
         "CCConsole unused Unix-domain socket include",
     )
+    source = replace_once(
+        source,
+        "#include <sys/ioctl.h>" + chr(10),
+        "#if !defined(OW_XBOX360)" + chr(10)
+        + "#include <sys/ioctl.h>" + chr(10)
+        + "#endif" + chr(10),
+        "CCConsole desktop-only ioctl include",
+    )
+
+    # FIONREAD is only a desktop convenience check. On Xbox, select() already
+    # marked the socket readable; readBytes() below reports EOF as disconnect.
+    loop_start = source.find("void Console::loop()")
+    check_start = source.find(
+        "#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_WINRT)",
+        loop_start,
+    )
+    check_end = source.find("                    if( ! parseCommand(fd) )", check_start)
+    if loop_start < 0 or check_start < 0 or check_end < 0:
+        raise RuntimeError("CCConsole Xbox socket-read guard: expected loop block not found")
+    source = (
+        source[:check_start]
+        + "#if !defined(OW_XBOX360)" + chr(10)
+        + source[check_start:check_end]
+        + "#endif" + chr(10)
+        + source[check_end:]
+    )
+
+    # Treat a peer closing the TCP socket as a failed read so the client is
+    # removed instead of trying to send a response to a closed descriptor.
+    read_start = source.find("ssize_t Console::readBytes(")
+    read_end = source.find("bool Console::parseCommand(", read_start)
+    if read_start < 0 or read_end < 0:
+        raise RuntimeError("CCConsole readBytes patch: function boundary not found")
+    read_function = source[read_start:read_end]
+    read_function = replace_once(
+        read_function,
+        "        } else if( rc == 0 ) {" + chr(10)
+        + "            return 0;" + chr(10),
+        "        } else if( rc == 0 ) {" + chr(10)
+        + "            return -1;" + chr(10),
+        "CCConsole socket EOF handling",
+    )
+    source = source[:read_start] + read_function + source[read_end:]
     path.write_text(source, encoding="utf-8")
 
 
