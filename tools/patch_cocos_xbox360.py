@@ -751,16 +751,28 @@ def patch_engine_platform(cocos: Path) -> None:
 
     audio_cmake = cocos / "cocos/audio/CMakeLists.txt"
     source = audio_cmake.read_text(encoding="utf-8")
-    source = replace_once(
-        source,
+    audio_linux_branches = (
         "elseif(LINUX)\n    set(COCOS_AUDIO_PLATFORM_HEADER\n",
+        "elseif(LINUX)\n"
+        "    # OpenWheels: the OpenAL backend of win32 (portable C++11 + OpenAL), as cocos2d-x 4 does.\n"
+        "    set(COCOS_AUDIO_PLATFORM_HEADER\n",
+    )
+    audio_matches = [pattern for pattern in audio_linux_branches if source.count(pattern) == 1]
+    if len(audio_matches) != 1:
+        counts = [source.count(pattern) for pattern in audio_linux_branches]
+        raise RuntimeError(
+            "Cocos engine Xbox audio source selection: expected one Linux audio branch "
+            f"(counts: {counts})"
+        )
+    source = source.replace(
+        audio_matches[0],
         "elseif(OW_XBOX360)\n"
         "    # AudioEngine.cpp includes the XSDK/FAudio implementation selected\n"
         "    # by patch_audio_engine(); do not compile Linux FMOD/OpenAL sources.\n"
         "    set(COCOS_AUDIO_PLATFORM_HEADER)\n"
         "    set(COCOS_AUDIO_PLATFORM_SRC)\n\n"
-        "elseif(LINUX)\n    set(COCOS_AUDIO_PLATFORM_HEADER\n",
-        "Cocos engine Xbox audio source selection",
+        + audio_matches[0],
+        1,
     )
     audio_cmake.write_text(source, encoding="utf-8")
 
