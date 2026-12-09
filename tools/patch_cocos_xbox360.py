@@ -917,6 +917,184 @@ def patch_clipping_rectangle(cocos: Path) -> None:
     ui_layout.write_text(source, encoding="utf-8")
 
 
+
+def patch_render_targets(cocos: Path) -> None:
+    """Explicitly disable unsupported OpenGL framebuffer/render-texture services.
+
+    The initial Xenos renderer targets the fixed presentation surface only.
+    A RenderTexture must fail creation rather than return an apparently valid
+    object backed by the no-op compile shim.
+    """
+    grabber = cocos / "cocos/2d/CCGrabber.cpp"
+    source = grabber.read_text(encoding="utf-8")
+    for signature, next_signature, body, label in [
+        (
+            "Grabber::Grabber(void)\n{\n",
+            "void Grabber::grab",
+            "    // Xenos render targets are not implemented.\n",
+            "Xbox Grabber constructor",
+        ),
+        (
+            "void Grabber::grab(Texture2D *texture)\n{\n",
+            "void Grabber::beforeRender",
+            "    (void)texture;\n",
+            "Xbox Grabber grab",
+        ),
+        (
+            "void Grabber::beforeRender(Texture2D* /*texture*/)\n{\n",
+            "void Grabber::afterRender",
+            "    // No framebuffer is bound on Xbox.\n",
+            "Xbox Grabber beforeRender",
+        ),
+        (
+            "void Grabber::afterRender(cocos2d::Texture2D* /*texture*/)\n{\n",
+            "Grabber::~Grabber",
+            "    // No framebuffer or GL clear state to restore.\n",
+            "Xbox Grabber afterRender",
+        ),
+        (
+            "Grabber::~Grabber()\n{\n",
+            "NS_CC_END",
+            "    // The Xenos renderer owns no Grabber framebuffer resources.\n",
+            "Xbox Grabber destructor",
+        ),
+    ]:
+        source = wrap_xbox_function(source, signature, next_signature, body, label)
+    grabber.write_text(source, encoding="utf-8")
+
+    render_texture = cocos / "cocos/2d/CCRenderTexture.cpp"
+    source = render_texture.read_text(encoding="utf-8")
+    render_texture_functions = [
+        (
+            "RenderTexture::~RenderTexture()\n{\n",
+            "void RenderTexture::listenToBackground",
+            "    CC_SAFE_RELEASE(_sprite);\n"
+            "    CC_SAFE_RELEASE(_textureCopy);\n"
+            "    CC_SAFE_DELETE(_UITextureImage);\n",
+            "Xbox RenderTexture destructor",
+        ),
+        (
+            "void RenderTexture::listenToBackground(EventCustom* /*event*/)\n{\n",
+            "void RenderTexture::listenToForeground",
+            "    // Background resource snapshots require Xenos readback support.\n",
+            "Xbox RenderTexture background",
+        ),
+        (
+            "void RenderTexture::listenToForeground(EventCustom* /*event*/)\n{\n",
+            "RenderTexture * RenderTexture::create",
+            "    // RenderTexture is unavailable until Xenos render targets exist.\n",
+            "Xbox RenderTexture foreground",
+        ),
+        (
+            "bool RenderTexture::initWithWidthAndHeight(int w, int h, Texture2D::PixelFormat format, GLuint depthStencilFormat)\n{\n",
+            "void RenderTexture::setupDepthAndStencil",
+            "    (void)w;\n"
+            "    (void)h;\n"
+            "    (void)format;\n"
+            "    (void)depthStencilFormat;\n"
+            "    CCLOGERROR(\"OpenWheels Xbox: Cocos RenderTexture is unsupported without Xenos render targets\");\n"
+            "    return false;\n",
+            "Xbox RenderTexture init failure",
+        ),
+        (
+            "void RenderTexture::setupDepthAndStencil(int powW, int powH)\n{\n",
+            "void RenderTexture::setSprite",
+            "    (void)powW;\n"
+            "    (void)powH;\n",
+            "Xbox RenderTexture depth stencil",
+        ),
+        (
+            "void RenderTexture::beginWithClear(float r, float g, float b, float a, float depthValue, int stencilValue, GLbitfield flags)\n{\n",
+            "void RenderTexture::clear(",
+            "    (void)r;\n"
+            "    (void)g;\n"
+            "    (void)b;\n"
+            "    (void)a;\n"
+            "    (void)depthValue;\n"
+            "    (void)stencilValue;\n"
+            "    (void)flags;\n",
+            "Xbox RenderTexture beginWithClear",
+        ),
+        (
+            "void RenderTexture::clearStencil(int stencilValue)\n{\n",
+            "void RenderTexture::visit",
+            "    (void)stencilValue;\n",
+            "Xbox RenderTexture clearStencil",
+        ),
+        (
+            "void RenderTexture::visit(Renderer *renderer, const Mat4 &parentTransform, uint32_t parentFlags)\n{\n",
+            "bool RenderTexture::saveToFile",
+            "    (void)renderer;\n"
+            "    (void)parentTransform;\n"
+            "    (void)parentFlags;\n",
+            "Xbox RenderTexture visit",
+        ),
+        (
+            "bool RenderTexture::saveToFile(const std::string& fileName, Image::Format format, bool isRGBA, std::function<void (RenderTexture*, const std::string&)> callback)\n{\n",
+            "void RenderTexture::onSaveToFile",
+            "    (void)fileName;\n"
+            "    (void)format;\n"
+            "    (void)isRGBA;\n"
+            "    (void)callback;\n"
+            "    return false;\n",
+            "Xbox RenderTexture saveToFile",
+        ),
+        (
+            "Image* RenderTexture::newImage(bool flipImage)\n{\n",
+            "void RenderTexture::onBegin",
+            "    (void)flipImage;\n"
+            "    return nullptr;\n",
+            "Xbox RenderTexture readback",
+        ),
+        (
+            "void RenderTexture::onBegin()\n{\n",
+            "void RenderTexture::onEnd",
+            "    // No framebuffer or temporary viewport is available on Xbox.\n",
+            "Xbox RenderTexture onBegin",
+        ),
+        (
+            "void RenderTexture::onEnd()\n{\n",
+            "void RenderTexture::onClear",
+            "    // No framebuffer or viewport state was changed.\n",
+            "Xbox RenderTexture onEnd",
+        ),
+        (
+            "void RenderTexture::onClear()\n{\n",
+            "void RenderTexture::onClearDepth",
+            "    // RenderTexture creation is disabled on Xbox.\n",
+            "Xbox RenderTexture onClear",
+        ),
+        (
+            "void RenderTexture::onClearDepth()\n{\n",
+            "void RenderTexture::draw",
+            "    // RenderTexture creation is disabled on Xbox.\n",
+            "Xbox RenderTexture onClearDepth",
+        ),
+        (
+            "void RenderTexture::draw(Renderer *renderer, const Mat4 &transform, uint32_t flags)\n{\n",
+            "void RenderTexture::begin()",
+            "    (void)renderer;\n"
+            "    (void)transform;\n"
+            "    (void)flags;\n",
+            "Xbox RenderTexture draw",
+        ),
+        (
+            "void RenderTexture::begin()\n{\n",
+            "void RenderTexture::end()",
+            "    // A missing Xenos render target must never push a Cocos render group.\n",
+            "Xbox RenderTexture begin",
+        ),
+        (
+            "void RenderTexture::end()\n{\n",
+            "NS_CC_END",
+            "    // No render group or framebuffer was opened.\n",
+            "Xbox RenderTexture end",
+        ),
+    ]
+    for signature, next_signature, body, label in render_texture_functions:
+        source = wrap_xbox_function(source, signature, next_signature, body, label)
+    render_texture.write_text(source, encoding="utf-8")
+
 def patch_engine_platform(cocos: Path) -> None:
     """Teach pinned Cocos 3.17.2 to build its engine library for XSDK.
 
@@ -1288,10 +1466,12 @@ def main() -> None:
     configuration = cocos / "cocos/base/CCConfiguration.cpp"
     camera = cocos / "cocos/2d/CCCamera.cpp"
     camera_brush = cocos / "cocos/2d/CCCameraBackgroundBrush.cpp"
+    grabber = cocos / "cocos/2d/CCGrabber.cpp"
+    render_texture = cocos / "cocos/2d/CCRenderTexture.cpp"
     clipping_rectangle = cocos / "cocos/2d/CCClippingRectangleNode.cpp"
     clipping_rectangle_header = cocos / "cocos/2d/CCClippingRectangleNode.h"
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
-    required = (renderer, texture, glview, director, audio, configuration, camera, camera_brush, clipping_rectangle, clipping_rectangle_header, ui_layout)
+    required = (renderer, texture, glview, director, audio, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout)
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
@@ -1310,6 +1490,7 @@ def main() -> None:
     patch_configuration(configuration)
     patch_audio_engine(audio)
     patch_camera(cocos)
+    patch_render_targets(cocos)
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     print("Applied XSDK/Xenos renderer, Cocos 2D camera, engine platform, capability, view, director and audio patches")
