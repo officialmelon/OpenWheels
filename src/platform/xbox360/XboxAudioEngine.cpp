@@ -157,8 +157,13 @@ std::shared_ptr<AudioEngineImpl::DecodedSound> AudioEngineImpl::loadSound(
 
     const uint64_t floatCount =
         static_cast<uint64_t>(totalFrames) * static_cast<uint64_t>(info.channels);
-    if (floatCount > std::numeric_limits<size_t>::max() / sizeof(float)) {
+    // stb_vorbis' interleaved decoder accepts its output capacity as int.
+    // Bound the total float count here so remainingFrames * channels below
+    // cannot overflow before that capacity is passed to the decoder.
+    if (floatCount > static_cast<uint64_t>(std::numeric_limits<int>::max()) ||
+        floatCount > std::numeric_limits<size_t>::max() / sizeof(float)) {
         stb_vorbis_close(decoder);
+        CCLOGERROR("OpenWheels Xbox audio: decoded stream is too large: %s", fullPath.c_str());
         return nullptr;
     }
 
