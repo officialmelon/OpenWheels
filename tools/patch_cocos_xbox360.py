@@ -807,6 +807,34 @@ def patch_camera(cocos: Path) -> None:
         )
     brushes.write_text(source, encoding="utf-8")
 
+
+
+def patch_clipping_rectangle(cocos: Path) -> None:
+    """Route Cocos clipping-node teardown to the native Xenos scissor state."""
+    source_path = cocos / "cocos/2d/CCClippingRectangleNode.cpp"
+    source = source_path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '#include "platform/CCGLView.h"\n',
+        '#include "platform/CCGLView.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxGLView.h"\n'
+        '#endif\n',
+        "Xbox clipping GLView include",
+    )
+    source = wrap_xbox_function(
+        source,
+        "void ClippingRectangleNode::onAfterVisitScissor()\n{\n",
+        "void ClippingRectangleNode::visit",
+        "    if (_clippingEnabled) {\n"
+        "        auto glView = static_cast<GLViewXSDK*>(Director::getInstance()->getOpenGLView());\n"
+        "        if (glView)\n"
+        "            glView->disableScissor();\n"
+        "    }\n",
+        "ClippingRectangleNode native scissor teardown",
+    )
+    source_path.write_text(source, encoding="utf-8")
+
 def patch_engine_platform(cocos: Path) -> None:
     """Teach pinned Cocos 3.17.2 to build its engine library for XSDK.
 
@@ -1178,7 +1206,8 @@ def main() -> None:
     configuration = cocos / "cocos/base/CCConfiguration.cpp"
     camera = cocos / "cocos/2d/CCCamera.cpp"
     camera_brush = cocos / "cocos/2d/CCCameraBackgroundBrush.cpp"
-    required = (renderer, texture, glview, director, audio, configuration, camera, camera_brush)
+    clipping_rectangle = cocos / "cocos/2d/CCClippingRectangleNode.cpp"
+    required = (renderer, texture, glview, director, audio, configuration, camera, camera_brush, clipping_rectangle)
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
@@ -1197,6 +1226,7 @@ def main() -> None:
     patch_configuration(configuration)
     patch_audio_engine(audio)
     patch_camera(cocos)
+    patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     print("Applied XSDK/Xenos renderer, Cocos 2D camera, engine platform, capability, view, director and audio patches")
 
