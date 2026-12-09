@@ -815,7 +815,7 @@ def patch_utils(cocos: Path) -> None:
     )
     source = wrap_xbox_function(
         source,
-        "Image* captureNode(Node* startNode, float scale)\n{",
+        "Image* captureNode(Node* startNode, float scale)\n{ // The best snapshot API, support Scene and any Node\n",
         "std::vector<Node*> findChildren",
         "    (void)startNode;\n"
         "    (void)scale;\n"
