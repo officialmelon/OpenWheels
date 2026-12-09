@@ -774,6 +774,23 @@ def patch_console(cocos: Path) -> None:
         "CCConsole socket EOF handling",
     )
     source = source[:read_start] + read_function + source[read_end:]
+
+    # Cocos' remote debug listener is not used by the title. Keep this
+    # unsupported IPv6/socket setup out of the Xbox translation unit.
+    source = wrap_xbox_function(
+        source,
+        "bool Console::listenOnTCP(int port)\n{\n",
+        "bool Console::listenOnFileDescriptor",
+        "    (void)port;\n    return false;\n",
+        "Xbox disable Cocos TCP debug listener",
+    )
+    source = wrap_xbox_function(
+        source,
+        "void Console::addClient()\n{\n",
+        "void Console::createCommandAllocator()",
+        "",
+        "Xbox disable Cocos TCP client accept",
+    )
     path.write_text(source, encoding="utf-8")
 
 
