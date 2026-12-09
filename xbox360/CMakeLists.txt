@@ -92,6 +92,22 @@ endif()
 
 add_library(OpenWheelsBox2D STATIC ${OW_BOX2D_SOURCES})
 target_include_directories(OpenWheelsBox2D PUBLIC "${OW_BOX2D_ROOT}")
+
+# Match the root desktop build: replace Cocos' stock ext_box2d dependency with
+# the patched OpenWheels solver so the game and Cocos physics share one ABI and
+# the same browser-game compatibility rules.
+if(TARGET external)
+    foreach(property LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+        get_target_property(ow_external_libs external ${property})
+        if(ow_external_libs)
+            list(TRANSFORM ow_external_libs REPLACE "^ext_box2d$" "OpenWheelsBox2D")
+            set_property(TARGET external PROPERTY ${property} "${ow_external_libs}")
+        endif()
+    endforeach()
+else()
+    message(FATAL_ERROR "Cocos external target missing; cannot select patched OpenWheels Box2D")
+endif()
+
 target_compile_options(OpenWheelsBox2D PRIVATE
     -ffp-contract=off
     -fno-fast-math
