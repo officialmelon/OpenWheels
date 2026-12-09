@@ -715,6 +715,26 @@ def patch_director(path: Path) -> None:
 
 
 
+
+def patch_console(cocos: Path) -> None:
+    """Drop an unused Unix-domain socket header from the TCP debug console.
+
+    CCConsole only implements its optional TCP listener here; it does not use
+    sockaddr_un or any AF_UNIX API. The XSDK sysroot omits sys/un.h, so keeping
+    this unused desktop include prevents an otherwise portable source file
+    from compiling for Xenon.
+    """
+    path = cocos / "cocos/base/CCConsole.cpp"
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "#include <sys/un.h>\\n",
+        "",
+        "CCConsole unused Unix-domain socket include",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_camera(cocos: Path) -> None:
     """Keep Cocos' default 2D camera but remove its OpenGL viewport/FBO work.
 
@@ -1611,6 +1631,7 @@ def main() -> None:
     patch_glview(glview)
     patch_director(director)
     patch_configuration(configuration)
+    patch_console(cocos)
     patch_audio_engine(audio)
     patch_gl_programs(cocos)
     patch_camera(cocos)
