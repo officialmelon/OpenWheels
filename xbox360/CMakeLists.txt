@@ -67,8 +67,11 @@ set(BUILD_EDITOR_SPINE OFF CACHE BOOL "Do not build unused Cocos Spine tools" FO
 add_subdirectory("${OW_COCOS_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/cocos-engine")
 # The patched Linux GL header is declaration-only. Active rendering is routed
 # through OpenWheelsXboxRenderer; never link GLEW/OpenGL/X11 on the console.
-target_include_directories(cocos2d BEFORE PUBLIC
+target_include_directories(cocos2d BEFORE PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/SDL-xenon/include"
 )
 target_compile_options(cocos2d PRIVATE
     -ffp-contract=off
