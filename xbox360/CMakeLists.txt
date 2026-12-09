@@ -411,7 +411,7 @@ target_compile_definitions(OpenWheelsXboxGameCore PRIVATE
     OW_XBOX360=1
     OW_PLATFORM_XBOX360=1
 )
-target_link_libraries(OpenWheelsXboxGameCore PRIVATE FAudio-static OpenWheelsBox2D)
+target_link_libraries(OpenWheelsXboxGameCore PRIVATE FAudio-static OpenWheelsBox2D zlibstatic)
 target_compile_options(OpenWheelsXboxGameCore PRIVATE
     -Wall
     -Wextra
@@ -467,6 +467,7 @@ target_link_libraries(OpenWheelsXboxGame PRIVATE
     OpenWheelsBox2D
     OpenWheelsXboxBlowfish
     FAudio-static
+    zlibstatic
 )
 xsdk_add_xex(OpenWheelsXboxGame
     TITLE_ID 0x4F57474D
