@@ -50,6 +50,32 @@ else()
         "SDL-xenon and FAudio-xenon checkouts are required; see the Xbox workflow")
 endif()
 
+# Build the pinned Cocos2d-x engine as a real XSDK static library. The Cocos
+# checkout is patched by tools/patch_cocos_xbox360.py with a Generic/XSDK
+# platform branch; it must not select the Linux desktop CMake backend.
+set(OW_COCOS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x")
+if(NOT EXISTS "${OW_COCOS_ROOT}/CMakeLists.txt")
+    message(FATAL_ERROR "Cocos2d-x checkout missing at ${OW_COCOS_ROOT}")
+endif()
+set(OW_XBOX360 ON)
+set(BUILD_TESTS OFF CACHE BOOL "Do not build Cocos test applications" FORCE)
+set(BUILD_LUA_LIBS OFF CACHE BOOL "Do not build Lua bindings for Xbox" FORCE)
+set(BUILD_JS_LIBS OFF CACHE BOOL "Do not build JS bindings for Xbox" FORCE)
+set(BUILD_EDITOR_COCOSBUILDER OFF CACHE BOOL "Do not build unused CocosBuilder tools" FORCE)
+set(BUILD_EDITOR_COCOSTUDIO OFF CACHE BOOL "Do not build unused CocosStudio tools" FORCE)
+set(BUILD_EDITOR_SPINE OFF CACHE BOOL "Do not build unused Cocos Spine tools" FORCE)
+add_subdirectory("${OW_COCOS_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/cocos-engine")
+# The patched Linux GL header is declaration-only. Active rendering is routed
+# through OpenWheelsXboxRenderer; never link GLEW/OpenGL/X11 on the console.
+target_include_directories(cocos2d BEFORE PUBLIC
+    "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
+)
+target_compile_options(cocos2d PRIVATE
+    -ffp-contract=off
+    -fno-fast-math
+    -Wno-deprecated-declarations
+)
+
 # Compile the exact modified Box2D source used by OpenWheels. The root build
 # normally adds this library after cocos2d-x and replaces its ext_box2d
 # dependency; the isolated Xbox probe needs only the static library itself.
@@ -150,44 +176,6 @@ target_compile_options(OpenWheelsXboxStorage PRIVATE
     -fno-fast-math
 )
 
-# Compile the patched Cocos command renderer and Texture2D implementation as
-# object files. The actual Xenos application/device layer and full Cocos link
-# are separate follow-up work; this target catches API/layout drift immediately.
-set(OW_COCOS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x")
-if(EXISTS "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp")
-    add_library(OpenWheelsXboxCocosRenderer OBJECT
-        "${OW_COCOS_ROOT}/cocos/renderer/CCRenderer.cpp"
-        "${OW_COCOS_ROOT}/cocos/renderer/CCTexture2D.cpp"
-        "${OW_COCOS_ROOT}/cocos/platform/CCGLView.cpp"
-        "${OW_COCOS_ROOT}/cocos/base/CCDirector.cpp"
-        "${OW_COCOS_ROOT}/cocos/base/CCConfiguration.cpp"
-    )
-    target_include_directories(OpenWheelsXboxCocosRenderer PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
-        "${CMAKE_CURRENT_LIST_DIR}/../src"
-        "${OW_COCOS_ROOT}"
-        "${OW_COCOS_ROOT}/cocos"
-        "${OW_COCOS_ROOT}/cocos/platform"
-        "${OW_COCOS_ROOT}/cocos/platform/linux"
-        "${OW_COCOS_ROOT}/cocos/base"
-        "${OW_COCOS_ROOT}/cocos/audio/include"
-        "${OW_COCOS_ROOT}/extensions"
-        "${OW_COCOS_ROOT}/external"
-        "/usr/include/freetype2"
-    )
-    target_compile_definitions(OpenWheelsXboxCocosRenderer PRIVATE
-        LINUX=1
-        OW_XBOX360=1
-    )
-    target_compile_options(OpenWheelsXboxCocosRenderer PRIVATE
-        -ffp-contract=off
-        -fno-fast-math
-        -Wno-deprecated-declarations
-    )
-endif()
-
-
-
 # Compile the FAudio-backed Cocos AudioEngine platform implementation. SDL3
 # and FAudio are linked statically; no desktop FMOD/OpenAL backend is used.
 add_library(OpenWheelsXboxAudio OBJECT
@@ -258,7 +246,6 @@ add_library(OpenWheelsXboxGameCore OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxApplication.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxTilt.cpp"
     ${OW_XBOX_GAME_SOURCES}
-    "${OW_COCOS_ROOT}/cocos/audio/AudioEngine.cpp"
 )
 target_include_directories(OpenWheelsXboxGameCore PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
@@ -324,6 +311,27 @@ target_compile_options(OpenWheelsXboxCocosPlatform PRIVATE
 
 # The game-core object target above includes AppDelegate, the Xbox entry point,
 # and all non-desktop game/editor sources. No duplicate app/entry object targets.
+
+# Link the real Cocos runtime, game sources and Xbox platform adapters.
+# OpenWheelsXboxProbe remains a separate diagnostic title and is not the game.
+add_executable(OpenWheelsXboxGame
+    $<TARGET_OBJECTS:OpenWheelsXboxGameCore>
+    $<TARGET_OBJECTS:OpenWheelsXboxAudio>
+    $<TARGET_OBJECTS:OpenWheelsXboxPlatformAdapters>
+    $<TARGET_OBJECTS:OpenWheelsXboxStorage>
+    $<TARGET_OBJECTS:OpenWheelsXboxCocosPlatform>
+)
+target_link_libraries(OpenWheelsXboxGame PRIVATE
+    cocos2d
+    OpenWheelsXboxRenderer
+    OpenWheelsBox2D
+    FAudio-static
+)
+xsdk_add_xex(OpenWheelsXboxGame
+    TITLE_ID 0x4F57474D
+    NAME "OpenWheels"
+    VERSION 0.1.0.0
+)
 
 add_executable(OpenWheelsXboxProbe
     main.cpp
