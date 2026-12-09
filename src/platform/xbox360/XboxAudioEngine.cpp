@@ -10,12 +10,25 @@
 #include "platform/CCFileUtils.h"
 #include "platform/CCPlatformMacros.h"
 
+// FAudio's bundled stb_vorbis.h uses these private allocation macros. Match
+// FAudio_internal.h's SDL3-backed definitions locally rather than including
+// FAudio's private engine header in this application translation unit.
+#include <SDL3/SDL_stdinc.h>
+#ifndef FAudio_alloca
+#define FAudio_alloca(size) SDL_stack_alloc(uint8_t, size)
+#endif
+#ifndef FAudio_dealloca
+#define FAudio_dealloca(ptr) SDL_stack_free(ptr)
+#endif
+
 // stb_vorbis defines short internal macros (notably R); include it only in
-// this translation unit and immediately remove its preprocessor namespace.
+// this translation unit and immediately remove both its and FAudio's macros.
 #include "stb_vorbis.h"
 #ifdef R
 #undef R
 #endif
+#undef FAudio_alloca
+#undef FAudio_dealloca
 
 USING_NS_CC;
 
