@@ -173,7 +173,7 @@ jobs:
           test -s build/xbox360/OpenWheelsXboxGame.xex
           test -s build/xbox360/OpenWheelsXboxProbe.xex
           echo "OpenWheels game XEX: $(wc -c < build/xbox360/OpenWheelsXboxGame.xex) bytes"
-          echo "Diagnostic probe XEX: $(wc -c < build/xbox360/OpenWheelsXboxProbe.xex) bytes
+          echo "Diagnostic probe XEX: $(wc -c < build/xbox360/OpenWheelsXboxProbe.xex) bytes"
 
       - name: Upload Xbox 360 XEX files
         uses: actions/upload-artifact@v4
