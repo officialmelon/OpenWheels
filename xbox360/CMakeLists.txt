@@ -153,6 +153,8 @@ target_include_directories(cocos2d BEFORE PRIVATE
     "${OW_BOX2D_ROOT}"
     "${OW_XBOX360_DEPS_ROOT}/zlib"
     "${OW_XBOX360_DEPS_ROOT}/libpng"
+    # libpng generates pnglibconf.h in its binary directory.
+    "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/libpng"
     "${OW_XBOX360_DEPS_ROOT}/libjpeg-turbo"
     "${OW_XBOX360_DEPS_ROOT}/freetype/include"
     "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/freetype/include"
