@@ -115,10 +115,6 @@ public:
     void finish() {
         std::lock_guard<std::mutex> lock(_mutex);
         _finished = true;
-        closeSocket(_shared);
-        closeSocket(_sender);
-        _shared = kInvalidSocket;
-        _sender = kInvalidSocket;
     }
 
     void collect(std::vector<SocketHandle>& read, std::vector<SocketHandle>&) override {
@@ -405,7 +401,16 @@ void LanDiscovery::announce(const std::string& name, const std::string& device, 
 
 void LanDiscovery::stop() {
     if (_worker)
+        _worker->stopAnnouncing();
+}
+
+void LanDiscovery::shutdown() {
+    // Mark the worker finished, then join NetLoop before releasing the final
+    // shared_ptr. Its destructor closes sockets only after select() has exited.
+    if (_worker)
         _worker->finish();
+    NetLoop::instance()->shutdown();
+    _worker.reset();
 }
 
 int LanDiscovery::addObserver(PeersCallback callback) {
