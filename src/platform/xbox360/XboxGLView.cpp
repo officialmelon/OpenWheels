@@ -142,7 +142,10 @@ void GLViewXSDK::pollEvents()
 
     // The Xenos target is cleared by resolving the frame at swapBuffers().
     // Scene commands are submitted to this eDRAM target in between.
-    xsdk_gpu_set_target(_frameWidth, _frameHeight);
+    if (!openwheels::xbox360::renderer::setPresentationTarget(_frameWidth, _frameHeight)) {
+        xsdk_log_write("OpenWheels: failed to bind Xenos presentation target");
+        _fatalError = true; _shouldClose = true; return;
+    }
 
     // eDRAM contents are undefined until the first resolve. Seed the target
     // with an opaque black clear before Cocos writes its first scene frame.
@@ -151,7 +154,10 @@ void GLViewXSDK::pollEvents()
     if (!_initialTargetCleared) {
         xsdk_gpu_resolve(
             _frameAddress, _frameWidth, _frameHeight, 0xFF000000u);
-        xsdk_gpu_set_target(_frameWidth, _frameHeight);
+        if (!openwheels::xbox360::renderer::setPresentationTarget(_frameWidth, _frameHeight)) {
+            xsdk_log_write("OpenWheels: failed to restore Xenos presentation target after initial clear");
+            _fatalError = true; _shouldClose = true; return;
+        }
         _initialTargetCleared = true;
     }
 
