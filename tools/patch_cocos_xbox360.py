@@ -510,7 +510,18 @@ def patch_texture2d(path: Path) -> None:
     for signature, label, call in [
         ("void Texture2D::setTexParameters(const TexParams &texParams)\n{\n",
          "Texture2D setTexParameters",
-         "    openwheels::xbox360::renderer::setTextureFiltering(_name, texParams.magFilter != GL_NEAREST);\n    return;\n"),
+         "    const auto addressMode = [](GLenum value) {\n"
+         "        if (value == GL_REPEAT) return openwheels::xbox360::renderer::kTextureAddressWrap;\n"
+         "#ifdef GL_MIRRORED_REPEAT\n"
+         "        if (value == GL_MIRRORED_REPEAT) return openwheels::xbox360::renderer::kTextureAddressMirror;\n"
+         "#endif\n"
+         "        return openwheels::xbox360::renderer::kTextureAddressClamp;\n"
+         "    };\n"
+         "    _antialiasEnabled = texParams.magFilter != GL_NEAREST;\n"
+         "    openwheels::xbox360::renderer::setTextureParameters(\n"
+         "        _name, texParams.minFilter != GL_NEAREST, texParams.magFilter != GL_NEAREST,\n"
+         "        addressMode(texParams.wrapS), addressMode(texParams.wrapT));\n"
+         "    return;\n"),
         ("void Texture2D::setAliasTexParameters()\n{\n",
          "Texture2D setAliasTexParameters",
          "    _antialiasEnabled = false;\n    openwheels::xbox360::renderer::setTextureFiltering(_name, false);\n    return;\n"),
