@@ -1807,10 +1807,16 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v1"
+    marker = cocos / ".openwheels-xbox360-patched-v2"
+    previous_marker = cocos / ".openwheels-xbox360-patched-v1"
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch already applied")
+        print("Cocos XSDK/Xenos patch v2 already applied")
         return
+    if previous_marker.is_file():
+        raise RuntimeError(
+            "Cocos has an older OpenWheels Xbox patch; run tools/fetch_engine.sh --force "
+            "to replace the patched checkout before applying this version"
+        )
 
     renderer = cocos / "cocos/renderer/CCRenderer.cpp"
     texture = cocos / "cocos/renderer/CCTexture2D.cpp"
@@ -1851,7 +1857,7 @@ def main() -> None:
     patch_render_targets(cocos)
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v1\\n", encoding="utf-8")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v2\\n", encoding="utf-8")
     print("Applied XSDK/Xenos renderer, Cocos 2D camera, engine platform, capability, view, director and audio patches")
 
 
