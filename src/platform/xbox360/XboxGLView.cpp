@@ -64,6 +64,7 @@ bool GLViewXSDK::init()
 
 void GLViewXSDK::end()
 {
+    openwheels::xbox360::input::cancelOnScreenKeyboard();
     _shouldClose = true;
 }
 
