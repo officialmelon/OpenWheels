@@ -28,7 +28,7 @@ std::string g_writablePath = kFallbackWritableDirectoryWithSlash;
 
 void useFallbackWritablePath()
 {
-    g_writablePath = kFallbackWritableDirectory;
+    g_writablePath = kFallbackWritableDirectoryWithSlash;
     if (mkdir(kFallbackWritableDirectory, 0777) != 0 && errno != EEXIST)
     {
         xsdk_log_write(
