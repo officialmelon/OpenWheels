@@ -9,6 +9,10 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+import sys
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from tools.prepare_xbox_assets import stage_assets
 
