@@ -364,9 +364,12 @@ bool setPresentationTarget(uint32_t width, uint32_t height)
 void setViewport(float x, float y, float width, float height)
 {
     if (!g_initialized || !g_currentTarget.valid || width <= 0.0f || height <= 0.0f) return;
-    g_currentTarget.viewportX = x; g_currentTarget.viewportY = y;
+    // Cocos supplies GL-style bottom-left viewport coordinates. Xenos uses
+    // a top-left window origin and the SDK applies the negative Y scale.
+    const float targetY = static_cast<float>(g_currentTarget.height) - y - height;
+    g_currentTarget.viewportX = x; g_currentTarget.viewportY = targetY;
     g_currentTarget.viewportWidth = width; g_currentTarget.viewportHeight = height;
-    xsdk_gpu_set_viewport(x, y, width, height, 0.0f, 1.0f);
+    xsdk_gpu_set_viewport(x, targetY, width, height, 0.0f, 1.0f);
 }
 
 bool registerRenderTarget(TextureId texture)
