@@ -76,7 +76,12 @@ Scene* MainMenu::createScene(MenuMode mode, Node* unused)
         return userLevels;
     }
     Scene* scene = Scene::create();
-    MainMenu* layer;
+    if (scene == nullptr)
+    {
+        cocos2d::log("MainMenu: failed to create scene");
+        return nullptr;
+    }
+    MainMenu* layer = nullptr;
     switch (mode)
     {
     case MenuModeMain:
@@ -90,6 +95,11 @@ Scene* MainMenu::createScene(MenuMode mode, Node* unused)
         layer->showLevelSelectMenu(true, false);
         break;
     default:
+        return scene;
+    }
+    if (layer == nullptr)
+    {
+        cocos2d::log("MainMenu: failed to initialize main menu layer");
         return scene;
     }
     scene->addChild(layer);
@@ -181,6 +191,11 @@ bool MainMenu::init(bool showLevelSelectMenu)
 
     _showBetaMessage = false;
     _menuNode = Node::create();
+    if (_menuNode == nullptr)
+    {
+        cocos2d::log("MainMenu: failed to create menu node");
+        return false;
+    }
     addChild(_menuNode, 2);
     _chapterMenu = nullptr;
     _perspectiveCharacters = nullptr;
@@ -196,10 +211,13 @@ bool MainMenu::init(bool showLevelSelectMenu)
 
     SpriteFrameCache* cache = SpriteFrameCache::getInstance();
     std::string plist = "menus/main/menu_main.plist";
-    if (!cache->isSpriteFramesWithFileLoaded(plist))
+    if (cache == nullptr)
     {
-        cache->addSpriteFramesWithFile(plist);
+        cocos2d::log("MainMenu: SpriteFrameCache is unavailable");
+        return false;
     }
+    if (!cache->isSpriteFramesWithFileLoaded(plist))
+        cache->addSpriteFramesWithFile(plist);
 
     static bool s_introMusicStarted = false;
     if (!s_introMusicStarted)
@@ -211,8 +229,9 @@ bool MainMenu::init(bool showLevelSelectMenu)
         s_introMusicStarted = true;
     }
 
-    MenuHelper::addBg(this, 0);
+    (void)MenuHelper::addBg(this, 0);
     addPerspectiveCharacters();
+    cocos2d::log("MainMenu: creating menu controls");
     addMenu(!showLevelSelectMenu);
     if (showLevelSelectMenu)
     {
@@ -241,6 +260,11 @@ void MainMenu::addPerspectiveCharacters()
     // (src/restored) have chapter indices 100+.
     int selectedPosition = Settings::getInstance()->getChapterPosition(Settings::getInstance()->getSelectedChapter());
     _perspectiveCharacters = PerspectiveCharacters::create(characterIds, std::max(0, selectedPosition), true);
+    if (_perspectiveCharacters == nullptr)
+    {
+        cocos2d::log("MainMenu: failed to create perspective character carousel");
+        return;
+    }
     _perspectiveCharacters->setPosition(0.0f, 0.0f);
     addChild(_perspectiveCharacters);
 }
@@ -341,23 +365,24 @@ void MainMenu::addMenu(bool animated)
     Vec2 origin = Director::getInstance()->getVisibleOrigin();
 
     _logo = Sprite::createWithSpriteFrameName("menu_main_logo.png");
-    // PC addition: shrink the logo on windows too narrow for it (portrait-ish desktop windows).
-    float logoScale = std::min(1.0f, (visibleSize.width * 0.6f) / _logo->getTextureRect().size.width);
-    _logo->setPosition(origin.x + visibleSize.width - _logo->getTextureRect().size.width * logoScale * 0.5f - 70.0f,
-                       origin.y + visibleSize.height - _logo->getTextureRect().size.height * logoScale * 0.5f - 70.0f);
-    _logo->setScale(logoScale);
-    if (animated)
+    float logoScale = 1.0f;
+    if (_logo != nullptr)
     {
-        Sequence* scaleIn = Sequence::create(EaseBounceOut::create(ScaleTo::create(1.0f, logoScale)),
-                                             CallFunc::create(CC_CALLBACK_0(MainMenu::logoScaleInComplete, this)),
-                                             nullptr);
-        _logo->setScale(0.01f);
-        _logo->runAction(scaleIn);
-    }
-    _menuNode->addChild(_logo);
+        // PC addition: shrink the logo on windows too narrow for it (portrait-ish desktop windows).
+        logoScale = std::min(1.0f, (visibleSize.width * 0.6f) / _logo->getTextureRect().size.width);
+        _logo->setPosition(origin.x + visibleSize.width - _logo->getTextureRect().size.width * logoScale * 0.5f - 70.0f,
+                           origin.y + visibleSize.height - _logo->getTextureRect().size.height * logoScale * 0.5f - 70.0f);
+        _logo->setScale(logoScale);
+        if (animated)
+        {
+            Sequence* scaleIn = Sequence::create(EaseBounceOut::create(ScaleTo::create(1.0f, logoScale)),
+                                                 CallFunc::create(CC_CALLBACK_0(MainMenu::logoScaleInComplete, this)),
+                                                 nullptr);
+            _logo->setScale(0.01f);
+            _logo->runAction(scaleIn);
+        }
+        _menuNode->addChild(_logo);
 
-    // PC addition: credit line under the logo.
-    {
         Label* credit = Label::createWithTTF("OpenWheels by @officialmelon", "fonts/ClarendonLTStd.ttf", 56.0f);
         if (credit)
         {
@@ -370,13 +395,27 @@ void MainMenu::addMenu(bool animated)
             _menuNode->addChild(credit);
         }
     }
+    else
+    {
+        cocos2d::log("MainMenu: missing menu_main_logo.png; continuing without the logo");
+    }
 
     MenuItemSprite* playBtn = btnWithIcon("menu_main_icon_play.png", ColorBlue, true, 0);
     MenuItemSprite* optionsBtn = btnWithIcon("menu_main_icon_options.png", ColorGrey, false, 1);
     MenuItemSprite* infoBtn = btnWithIcon("menu_main_icon_info.png", ColorPink, false, 2);
+    if (playBtn == nullptr || optionsBtn == nullptr || infoBtn == nullptr)
+    {
+        cocos2d::log("MainMenu: required button sprite frames are missing");
+        return;
+    }
 
     // (sic) two terminators: the original passes an extra null argument.
     _menu = Menu::create(infoBtn, optionsBtn, playBtn, nullptr, nullptr);
+    if (_menu == nullptr)
+    {
+        cocos2d::log("MainMenu: failed to create menu");
+        return;
+    }
     _menu->setPosition(origin + Vec2::ZERO);
 
     // The row, right to left. The original laid out play / options / info at y = 70 with 70 px
@@ -391,34 +430,46 @@ void MainMenu::addMenu(bool animated)
     {
         MenuItemSprite* editorBtn = btnWithIcon("menu_main_icon_editor.png", ColorPink, false, 3);
         MenuItemSprite* userLevelsBtn = btnWithIcon("menu_main_icon_play.png", ColorGrey, false, 4);
-        // The play icon frame is laid out for the wide play button (its untrimmed size is that
-        // button's), so centre just its trimmed art on the square button.
-        if (SpriteFrame* playFrame = SpriteFrameCache::getInstance()->getSpriteFrameByName("menu_main_icon_play.png"))
+        if (editorBtn != nullptr && userLevelsBtn != nullptr)
         {
-            for (Node* child : Vector<Node*>(userLevelsBtn->getChildren()))
-                if (child != userLevelsBtn->getNormalImage() && child != userLevelsBtn->getSelectedImage())
-                    userLevelsBtn->removeChild(child, true);
-            Sprite* icon = Sprite::createWithTexture(playFrame->getTexture(), playFrame->getRect(), playFrame->isRotated());
-            icon->setPosition(userLevelsBtn->getContentSize() / 2.0f);
-            userLevelsBtn->addChild(icon);
+            // The play icon frame is laid out for the wide play button (its untrimmed size is that
+            // button's), so centre just its trimmed art on the square button.
+            if (SpriteFrame* playFrame = SpriteFrameCache::getInstance()->getSpriteFrameByName("menu_main_icon_play.png"))
+            {
+                for (Node* child : Vector<Node*>(userLevelsBtn->getChildren()))
+                    if (child != userLevelsBtn->getNormalImage() && child != userLevelsBtn->getSelectedImage())
+                        userLevelsBtn->removeChild(child, true);
+                Sprite* icon = Sprite::createWithTexture(playFrame->getTexture(), playFrame->getRect(), playFrame->isRotated());
+                if (icon != nullptr)
+                {
+                    icon->setPosition(userLevelsBtn->getContentSize() / 2.0f);
+                    userLevelsBtn->addChild(icon);
+                }
+            }
+            _menu->addChild(editorBtn);
+            _menu->addChild(userLevelsBtn);
+            row.push_back(editorBtn);
+            row.push_back(userLevelsBtn);
         }
-        _menu->addChild(editorBtn);
-        _menu->addChild(userLevelsBtn);
-        row.push_back(editorBtn);
-        row.push_back(userLevelsBtn);
     }
 
     // ONLINE (PC addition): online levels (blue, generated globe icon, tag 5), always shown.
     MenuItemSprite* onlineBtn = btnWithIcon("menu_main_icon_options.png", ColorBlue, false, 5);
-    online::ui::setMenuButtonIcon(onlineBtn, "globe");
-    _menu->addChild(onlineBtn);
-    row.push_back(onlineBtn);
+    if (onlineBtn != nullptr)
+    {
+        online::ui::setMenuButtonIcon(onlineBtn, "globe");
+        _menu->addChild(onlineBtn);
+        row.push_back(onlineBtn);
+    }
 
     // NET (PC addition): ghost race with nearby players (pink, checkered-flag icon, tag 6).
     MenuItemSprite* raceBtn = btnWithIcon("menu_main_icon_options.png", ColorPink, false, 6);
-    online::ui::setMenuButtonIcon(raceBtn, "flag");
-    _menu->addChild(raceBtn);
-    row.push_back(raceBtn);
+    if (raceBtn != nullptr)
+    {
+        online::ui::setMenuButtonIcon(raceBtn, "flag");
+        _menu->addChild(raceBtn);
+        row.push_back(raceBtn);
+    }
 
     for (MenuItemSprite* btn : row)
     {
@@ -552,6 +603,11 @@ MenuItemSprite* MainMenu::btnWithIcon(std::string iconFrameName, Color color, bo
     Sprite* normal = Sprite::createWithSpriteFrameName(normalFrame);
     Sprite* selected = Sprite::createWithSpriteFrameName(selectedFrame);
     Sprite* icon = Sprite::createWithSpriteFrameName(iconFrameName);
+    if (btn == nullptr || normal == nullptr || selected == nullptr || icon == nullptr)
+    {
+        cocos2d::log("MainMenu: missing sprite frame(s) for button %s", iconFrameName.c_str());
+        return nullptr;
+    }
     icon->setAnchorPoint(Vec2(0.0f, 0.0f));
     btn->setNormalImage(normal);
     btn->setSelectedImage(selected);
