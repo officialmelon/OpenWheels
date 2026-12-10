@@ -380,7 +380,12 @@ bool registerRenderTarget(TextureId texture)
         record.texture.width < 8 || record.texture.height < 8 ||
         record.texture.width > 1280 || record.texture.height > 720) return false;
     const uint32_t tiles = xsdk_gpu_target_tiles(record.texture.width, record.texture.height);
-    if (tiles == 0 || tiles > XSDK_EDRAM_TILES / 2u) return false;
+    const uint32_t parentTiles = xsdk_gpu_target_tiles(g_currentTarget.width, g_currentTarget.height);
+    if (!g_currentTarget.valid || !g_currentTarget.presentation || tiles == 0 || parentTiles == 0 ||
+        parentTiles > XSDK_EDRAM_TILES / 2u || tiles > (XSDK_EDRAM_TILES - parentTiles * 2u) / 2u) {
+        xsdk_log_write("OpenWheels: Xenos render texture exceeds available eDRAM alongside the display target");
+        return false;
+    }
     xsdk_texture_base_at_corner(&record.texture);
     record.renderTarget = true;
     return true;
