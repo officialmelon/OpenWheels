@@ -16,6 +16,33 @@ void applyEditBoxLimits(std::string& text, int maxLength, EditBox::InputMode inp
         text.erase(std::remove(text.begin(), text.end(), '\n'), text.end());
     }
 
+    if (inputMode == EditBox::InputMode::NUMERIC) {
+        text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char ch) {
+            return ch < '0' || ch > '9';
+        }), text.end());
+    } else if (inputMode == EditBox::InputMode::DECIMAL) {
+        bool decimalSeen = false;
+        bool signSeen = false;
+        text.erase(std::remove_if(text.begin(), text.end(), [&](unsigned char ch) {
+            if (ch >= '0' && ch <= '9')
+                return false;
+            if (ch == '.' && !decimalSeen) {
+                decimalSeen = true;
+                return false;
+            }
+            if (ch == '-' && !signSeen) {
+                signSeen = true;
+                return false;
+            }
+            return true;
+        }), text.end());
+    } else if (inputMode == EditBox::InputMode::PHONE_NUMBER) {
+        text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char ch) {
+            return !((ch >= '0' && ch <= '9') || ch == '+' || ch == '-' ||
+                     ch == '(' || ch == ')' || ch == ' ');
+        }), text.end());
+    }
+
     if (maxLength < 0)
         return;
 
