@@ -128,9 +128,19 @@ MainMenu* MainMenu::create(bool showLevelSelectMenu)
 // @005e7984
 void MainMenu::showLevelSelectMenu(bool show, bool animated)
 {
+    if (_menuNode == nullptr || _perspectiveCharacters == nullptr)
+    {
+        cocos2d::log("MainMenu: cannot show level select without menu and character nodes");
+        return;
+    }
     if (_chapterMenu == nullptr && show)
     {
         _chapterMenu = LevelSelectMenu::create(_perspectiveCharacters, this);
+        if (_chapterMenu == nullptr)
+        {
+            cocos2d::log("MainMenu: failed to create level select menu");
+            return;
+        }
         _chapterMenu->stopAllActions();
         addChild(_chapterMenu, 3);
     }
@@ -521,9 +531,13 @@ void MainMenu::showLevelSelectMenuOutComplete()
 // @005e8a08
 void MainMenu::showMenu(bool show)
 {
-    _menu->setEnabled(show);
-    _menu->setVisible(show);
-    _logo->setOpacity(show ? 255 : 63);
+    if (_menu != nullptr)
+    {
+        _menu->setEnabled(show);
+        _menu->setVisible(show);
+    }
+    if (_logo != nullptr)
+        _logo->setOpacity(show ? 255 : 63);
 }
 
 // @005e8a64
