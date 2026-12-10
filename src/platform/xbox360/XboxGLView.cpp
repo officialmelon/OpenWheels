@@ -83,17 +83,22 @@ void GLViewXSDK::setIMEKeyboardState(bool open)
     if (dispatcher == nullptr || !dispatcher->isAnyDelegateAttachedWithIME())
         return;
 
-    std::string entered = dispatcher->getContentText();
-    if (!openwheels::xbox360::input::showOnScreenKeyboard(
-            "OpenWheels", "Enter text for the game", entered))
-        return;
+    const std::string initial = dispatcher->getContentText();
+    (void)openwheels::xbox360::input::beginOnScreenKeyboard(
+        "OpenWheels",
+        "Enter text for the game",
+        initial,
+        [dispatcher](bool accepted, const std::string& entered) {
+            if (!accepted)
+                return;
 
-    // XAM returns the complete edited value; replace the delegate's previous
-    // value instead of appending the same prefix a second time.
-    for (size_t i = 0; i < 256 && !dispatcher->getContentText().empty(); ++i)
-        dispatcher->dispatchDeleteBackward();
-    if (!entered.empty())
-        dispatcher->dispatchInsertText(entered.data(), entered.size());
+            // XAM returns the complete edited value; replace the delegate's
+            // previous value instead of appending the prefix a second time.
+            for (size_t i = 0; i < 256 && !dispatcher->getContentText().empty(); ++i)
+                dispatcher->dispatchDeleteBackward();
+            if (!entered.empty())
+                dispatcher->dispatchInsertText(entered.data(), entered.size());
+        });
 }
 
 bool GLViewXSDK::windowShouldClose()
@@ -106,6 +111,7 @@ void GLViewXSDK::pollEvents()
     if (_shouldClose || _frameReady)
         return;
 
+    openwheels::xbox360::input::pollOnScreenKeyboard();
     const bool systemUiOpen = xsdk_system_ui_open();
     INPUT_STATE input = {};
     if (!systemUiOpen && XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
