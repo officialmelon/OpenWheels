@@ -49,11 +49,17 @@ HttpClient::HttpClient()
     , _threadCount(0)
     , _scheduler(nullptr)
     , _cookie(nullptr)
-    , _requestSentinel(nullptr)
+    , _requestSentinel(new HttpRequest())
+    , _clearRequestPredicate(nullptr)
+    , _clearResponsePredicate(nullptr)
 {
 }
 
-HttpClient::~HttpClient() = default;
+HttpClient::~HttpClient()
+{
+    if (_requestSentinel)
+        _requestSentinel->release();
+}
 
 void HttpClient::enableCookies(const char*) {}
 const std::string& HttpClient::getCookieFilename() { return _cookieFilename; }
@@ -65,18 +71,25 @@ void HttpClient::send(HttpRequest* request)
     if (request == nullptr)
         return;
 
-    // Deliver an explicit failure through the normal Cocos callback contract.
-    // The request is kept alive by HttpResponse for the duration of the callback.
+    // Fail explicitly but honor Cocos' callback and request lifetime contract.
+    request->retain();
     HttpResponse* response = new HttpResponse(request);
     response->setSucceed(false);
     response->setResponseCode(0);
     response->setErrorBuffer("HTTP transport is unavailable on Xbox 360");
 
-    const ccHttpRequestCallback callback = request->getCallback();
+    const ccHttpRequestCallback& callback = request->getCallback();
     if (callback)
         callback(this, response);
+    else if (Ref* target = request->getTarget())
+    {
+        const SEL_HttpResponse selector = request->getSelector();
+        if (selector)
+            (target->*selector)(this, response);
+    }
 
     response->release();
+    request->release();
 }
 
 void HttpClient::sendImmediate(HttpRequest* request)
@@ -90,6 +103,9 @@ void HttpClient::setTimeoutForRead(int value) { _timeoutForRead = value; }
 int HttpClient::getTimeoutForRead() { return _timeoutForRead; }
 void HttpClient::clearResponseAndRequestQueue() {}
 
+} // namespace network
+} // namespace cocos2d
+
 // The XSDK C runtime declares nftw through ftw.h but does not provide it.
 // Implement the depth-first physical walk required by Cocos FileUtils using
 // the directory and stat APIs already used by the XSDK target.
@@ -97,10 +113,21 @@ namespace {
 int walkTree(const char* path,
              int (*callback)(const char*, const struct stat*, int, struct FTW*),
              int flags,
-             int level)
+             int level,
+             unsigned char entryType = DT_UNKNOWN)
 {
-    struct stat info;
-    if (((flags & FTW_PHYS) ? lstat(path, &info) : stat(path, &info)) != 0)
+    struct stat info = {};
+    // XSDK's libc does not provide lstat(). FATX directory entries expose
+    // d_type, allowing FTW_PHYS to skip symlinks without following them.
+    if (entryType == DT_LNK && (flags & FTW_PHYS))
+    {
+        struct FTW walkInfo = {};
+        const char* slash = std::strrchr(path, '/');
+        walkInfo.base = slash ? static_cast<int>(slash - path + 1) : 0;
+        walkInfo.level = level;
+        return callback(path, &info, FTW_SL, &walkInfo);
+    }
+    if (stat(path, &info) != 0)
         return -1;
 
     struct FTW walkInfo = {};
@@ -133,7 +160,7 @@ int walkTree(const char* path,
         if (!child.empty() && child[child.size() - 1] != '/')
             child += '/';
         child += entry->d_name;
-        result = walkTree(child.c_str(), callback, flags, level + 1);
+        result = walkTree(child.c_str(), callback, flags, level + 1, entry->d_type);
         if (result != 0)
             break;
     }
