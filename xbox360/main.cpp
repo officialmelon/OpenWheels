@@ -292,7 +292,7 @@ bool run(uint32_t width, uint32_t height)
         if (!drawDemoQuad()) {
             xsdk_log_write("OpenWheelsXboxProbe: solid triangle batch failed");
         }
-        if (g_renderTargetTexture != kInvalidTexture && !drawRenderTargetPreview()) {
+        if (g_renderTargetTexture != openwheels::xbox360::renderer::kInvalidTexture && !drawRenderTargetPreview()) {
             xsdk_log_write("OpenWheelsXboxProbe: render target preview draw failed");
             frameLoopHealthy = false;
         }
