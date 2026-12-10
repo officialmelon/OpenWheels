@@ -932,15 +932,18 @@ def patch_network(cocos: Path) -> None:
     """Enable Cocos downloads with certificate-verified XSDK libcurl."""
     downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
     source = downloader.read_text(encoding="utf-8")
+    old = (
+        "            curl_easy_setopt(handle, CURLOPT_URL, task.requestURL.c_str());\n"
+    )
+    new = (
+        "            curl_easy_setopt(handle, CURLOPT_URL, task.requestURL.c_str());\n"
+        "            // XSDK has no system CA store: use the title's shipped roots.\n"
+        "            curl_easy_setopt(handle, CURLOPT_SSL_VERIFYPEER, 1L);\n"
+        "            curl_easy_setopt(handle, CURLOPT_SSL_VERIFYHOST, 2L);\n"
+        "            curl_easy_setopt(handle, CURLOPT_CAINFO, \"game:/assets/cacert.pem\");\n"
+    )
     source = replace_once(
-        source,
-        "            curl_easy_setopt(handle, CURLOPT_URL, task.requestURL.c_str());\\n",
-        "            curl_easy_setopt(handle, CURLOPT_URL, task.requestURL.c_str());\\n"
-        "            // XSDK has no system CA store: use the title's shipped roots.\\n"
-        "            curl_easy_setopt(handle, CURLOPT_SSL_VERIFYPEER, 1L);\\n"
-        "            curl_easy_setopt(handle, CURLOPT_SSL_VERIFYHOST, 2L);\\n"
-        "            curl_easy_setopt(handle, CURLOPT_CAINFO, \\"game:/assets/cacert.pem\\");\\n",
-        "Xbox Cocos downloader verified TLS",
+        source, old, new, "Xbox Cocos downloader verified TLS"
     )
     downloader.write_text(source, encoding="utf-8")
 
