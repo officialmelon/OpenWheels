@@ -155,12 +155,12 @@ bool beginOnScreenKeyboard(
     char gamertag[XSDK_XAM_GAMERTAG_BYTES] = {};
     (void)xsdk_xam_signed_in_user(&userIndex, gamertag);
 
-    xsdk_xam_prepare(&pending.overlapped);
-    uint32_t status = xsdk_xam_keyboard(
+    // xsdk_xam_keyboard owns overlapped preparation and synchronous/
+    // asynchronous completion normalization; do not wrap it a second time.
+    const uint32_t status = xsdk_xam_keyboard(
         userIndex, pending.title.data(), pending.description.data(),
         pending.defaultText.data(), pending.resultText.data(),
         static_cast<uint32_t>(kKeyboardChars), &pending.overlapped);
-    status = xsdk_xam_returned(&pending.overlapped, status);
 
     if (status == ERROR_IO_PENDING || status == ERROR_IO_INCOMPLETE) {
         pending.active = true;
