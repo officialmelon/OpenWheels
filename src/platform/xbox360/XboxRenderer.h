@@ -19,6 +19,12 @@ bool setTextureParameters(
     TextureAddressMode addressU,
     TextureAddressMode addressV);
 void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height);
+bool setPresentationTarget(uint32_t width, uint32_t height);
+void setViewport(float x, float y, float width, float height);
+bool registerRenderTarget(TextureId texture);
+bool beginRenderTarget(TextureId texture, bool clearsColor);
+bool clearRenderTarget(TextureId texture, float red, float green, float blue, float alpha);
+bool endRenderTarget(TextureId texture);
 
 // Selects the usual Cocos/OpenGL blend factors for subsequent draws. Returns false for unsupported factors.
 bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor);
