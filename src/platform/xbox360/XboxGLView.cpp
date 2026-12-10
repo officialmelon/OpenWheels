@@ -99,8 +99,13 @@ void GLViewXSDK::setIMEKeyboardState(bool open)
             // previous value instead of appending the prefix a second time.
             for (size_t i = 0; i < 256 && !dispatcher->getContentText().empty(); ++i)
                 dispatcher->dispatchDeleteBackward();
-            if (!entered.empty())
-                dispatcher->dispatchInsertText(entered.data(), entered.size());
+
+            // Cocos' SearchField and account TextInput use a newline as the
+            // on-screen keyboard's Done/submit signal. XAM returns text only,
+            // so synthesize that terminator after the accepted value.
+            std::string completed = entered;
+            completed.push_back('\n');
+            dispatcher->dispatchInsertText(completed.data(), completed.size());
         });
 }
 
