@@ -63,7 +63,7 @@ class XboxAssetStagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="ow-xbox-assets-") as temporary:
             source = Path(temporary) / "source"
             source.mkdir()
-            with self.assertRaisesRegex(ValueError, "inside the source"):
+            with self.assertRaisesRegex(ValueError, "inside, the source"):
                 stage_assets(source, source / "staged", "ffmpeg")
 
     def test_reports_missing_ffmpeg(self) -> None:
