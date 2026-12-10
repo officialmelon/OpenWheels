@@ -72,6 +72,7 @@ private:
         bool loop = false;
         bool paused = false;
         bool finished = false;
+        bool failed = false;
         float volume = 1.0f;
         uint32_t startFrame = 0;
         std::function<void(int, const std::string&)> callback;
