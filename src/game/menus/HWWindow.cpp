@@ -391,6 +391,8 @@ void HWWindow::layoutContent()
     if (_closeBtn)
     {
         Node* closeMenu = _closeBtn->getParent();
+        if (closeMenu == nullptr)
+            return;
         if (_appearance == HWWindowAppearanceFullScreen)
         {
             closeMenu->setPosition(Vec2(frameSize.width / 2 - 125, frameSize.height / 2 - 175));
