@@ -412,6 +412,7 @@ int main()
         xsdk_log_write(
             "OpenWheelsXboxProbe: xsdk_present_open failed: 0x%08X",
             static_cast<unsigned>(status));
+        openwheels::xbox360::renderer::destroyTexture(g_renderTargetTexture);
         openwheels::xbox360::renderer::destroyTexture(g_demoTexture);
         openwheels::xbox360::renderer::shutdown();
         (void)xsdk_gpu_close();
@@ -426,6 +427,7 @@ int main()
             "OpenWheelsXboxProbe: xsdk_text_open failed: 0x%08X",
             static_cast<unsigned>(status));
         xsdk_present_close();
+        openwheels::xbox360::renderer::destroyTexture(g_renderTargetTexture);
         openwheels::xbox360::renderer::destroyTexture(g_demoTexture);
         openwheels::xbox360::renderer::shutdown();
         (void)xsdk_gpu_close();
