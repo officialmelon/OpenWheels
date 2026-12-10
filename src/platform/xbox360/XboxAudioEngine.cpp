@@ -354,9 +354,10 @@ void AudioEngineImpl::setLoop(int audioID, bool loop)
     const uint32_t restartFrame = frame >= info.sound->frames ? 0 : frame;
     if (!createVoice(info, restartFrame, shouldResume)) {
         CCLOGERROR("OpenWheels Xbox audio: could not recreate voice for audio ID %d", id);
-        // createVoice destroys the previous voice before creating its
-        // replacement. Remove the now-voiceless channel from Cocos as well.
-        AudioEngine::stop(id);
+        // AudioEngine::setLoop() still updates its registry iterator after
+        // this method returns, so defer removing the ID until update().
+        info.finished = true;
+        info.paused = false;
     }
 }
 
@@ -436,9 +437,10 @@ bool AudioEngineImpl::setCurrentTime(int audioID, float time)
         return true;
 
     CCLOGERROR("OpenWheels Xbox audio: could not seek audio ID %d", id);
-    // A failed voice replacement leaves no live FAudio voice. Do not retain
-    // an ID that update() cannot ever complete or clean up.
-    AudioEngine::stop(id);
+    // A failed voice replacement leaves no live FAudio voice. Defer channel
+    // removal to update() so every Cocos wrapper call has fully unwound.
+    info.finished = true;
+    info.paused = false;
     return false;
 }
 
@@ -487,6 +489,12 @@ void AudioEngineImpl::update(float)
 
     for (auto& pair : _channels) {
         ChannelInfo& info = pair.second;
+        if (info.finished && !info.voice) {
+            // Failed voice recreation is finalized here, outside the
+            // AudioEngine wrapper that may still be updating its ID registry.
+            finished.push_back({info.id, info.path, info.callback});
+            continue;
+        }
         if (!info.voice || info.paused || info.loop || info.finished)
             continue;
 
