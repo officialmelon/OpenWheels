@@ -26,7 +26,43 @@ const XsdkVertexElement kTexturedVertexLayout[] = {
     { XSDK_USAGE_COLOR, 0, XSDK_VERTEX_FLOAT4, 0, 2 * sizeof(float), { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
     { XSDK_USAGE_TEXCOORD, 0, XSDK_VERTEX_FLOAT2, 0, 6 * sizeof(float), { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
 };
-struct TextureRecord { bool used; XsdkTexture texture; XsdkSamplerState sampler; };
+struct TextureRecord {
+    bool used;
+    bool minLinear;
+    bool magLinear;
+    TextureAddressMode addressU;
+    TextureAddressMode addressV;
+    XsdkTexture texture;
+    XsdkSamplerState sampler;
+};
+
+uint32_t xenosAddressMode(TextureAddressMode mode)
+{
+    switch (mode) {
+    case kTextureAddressWrap: return XSDK_ADDRESS_WRAP;
+    case kTextureAddressMirror: return XSDK_ADDRESS_MIRROR;
+    case kTextureAddressClamp:
+    default: return XSDK_ADDRESS_CLAMP;
+    }
+}
+
+void updateSamplerState(TextureRecord& record)
+{
+    const XsdkSampler sampler = {
+        record.magLinear ? XSDK_FILTER_LINEAR : XSDK_FILTER_POINT,
+        record.minLinear ? XSDK_FILTER_LINEAR : XSDK_FILTER_POINT,
+        XSDK_FILTER_POINT,
+        xenosAddressMode(record.addressU),
+        xenosAddressMode(record.addressV),
+        0.0f,
+        1,
+        0,
+        1,
+        XSDK_ADDRESS_CLAMP,
+        XSDK_BORDER_BLACK
+    };
+    xsdk_texture_sampler_state(&record.sampler, &sampler);
+}
 XsdkShader g_solidVertexShader = {}, g_solidPixelShader = {};
 XsdkShader g_texturedVertexShader = {}, g_texturedPixelShader = {};
 XsdkBlendState g_alphaBlend = {};
@@ -293,20 +329,30 @@ bool setTextureFiltering(TextureId texture, bool linear)
     if (!record.used || !waitForAllDraws())
         return false;
 
-    const XsdkSampler sampler = {
-        linear ? XSDK_FILTER_LINEAR : XSDK_FILTER_POINT,
-        linear ? XSDK_FILTER_LINEAR : XSDK_FILTER_POINT,
-        XSDK_FILTER_POINT,
-        XSDK_ADDRESS_CLAMP,
-        XSDK_ADDRESS_CLAMP,
-        0.0f,
-        1,
-        0,
-        1,
-        XSDK_ADDRESS_CLAMP,
-        XSDK_BORDER_BLACK
-    };
-    xsdk_texture_sampler_state(&record.sampler, &sampler);
+    record.minLinear = linear;
+    record.magLinear = linear;
+    updateSamplerState(record);
+    return true;
+}
+
+bool setTextureParameters(
+    TextureId texture,
+    bool minLinear,
+    bool magLinear,
+    TextureAddressMode addressU,
+    TextureAddressMode addressV)
+{
+    if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots)
+        return false;
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used || !waitForAllDraws())
+        return false;
+
+    record.minLinear = minLinear;
+    record.magLinear = magLinear;
+    record.addressU = addressU;
+    record.addressV = addressV;
+    updateSamplerState(record);
     return true;
 }
 
@@ -334,12 +380,11 @@ TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba
     xsdk_texture_upload(&record.texture, 0, rgba, rowBytes);
     xsdk_gpu_invalidate(record.texture.address, record.texture.size_bytes);
 
-    const XsdkSampler sampler = {
-        XSDK_FILTER_LINEAR, XSDK_FILTER_LINEAR, XSDK_FILTER_POINT,
-        XSDK_ADDRESS_CLAMP, XSDK_ADDRESS_CLAMP, 0.0f,
-        1, 0, 1, XSDK_ADDRESS_CLAMP, XSDK_BORDER_BLACK
-    };
-    xsdk_texture_sampler_state(&record.sampler, &sampler);
+    record.minLinear = true;
+    record.magLinear = true;
+    record.addressU = kTextureAddressClamp;
+    record.addressV = kTextureAddressClamp;
+    updateSamplerState(record);
     record.used = true;
     return slot + 1;
 }
