@@ -1,9 +1,8 @@
 #define _GNU_SOURCE 1
-// Xbox 360 compatibility for Cocos services not provided by XSDK.
-//
-// TCP/LAN game networking remains implemented by OpenWheels' net/ layer.
-// Cocos HTTP requests are reported as failed until a TLS-capable HTTP
-// transport is integrated; they must not silently appear successful.
+// Xbox 360 compatibility for missing C runtime services.
+// TCP/LAN sockets are provided by OpenWheels' net/ layer. Cocos HTTP is
+// supplied by the patched Cocos HttpClient and XSDK libcurl/Mbed TLS; do not
+// override HttpClient here or requests would always fail.
 
 #include <cerrno>
 #include <cstdint>
@@ -14,97 +13,6 @@
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
-
-#include "network/HttpClient.h"
-#include "network/HttpRequest.h"
-#include "network/HttpResponse.h"
-
-namespace cocos2d {
-namespace network {
-namespace {
-HttpClient*& xboxHttpClientInstance()
-{
-    static HttpClient* instance = nullptr;
-    return instance;
-}
-} // namespace
-
-HttpClient* HttpClient::getInstance()
-{
-    if (xboxHttpClientInstance() == nullptr)
-        xboxHttpClientInstance() = new HttpClient();
-    return xboxHttpClientInstance();
-}
-
-void HttpClient::destroyInstance()
-{
-    delete xboxHttpClientInstance();
-    xboxHttpClientInstance() = nullptr;
-}
-
-HttpClient::HttpClient()
-    : _isInited(true)
-    , _timeoutForConnect(15)
-    , _timeoutForRead(60)
-    , _threadCount(0)
-    , _scheduler(nullptr)
-    , _cookie(nullptr)
-    , _requestSentinel(new HttpRequest())
-    , _clearRequestPredicate(nullptr)
-    , _clearResponsePredicate(nullptr)
-{
-}
-
-HttpClient::~HttpClient()
-{
-    if (_requestSentinel)
-        _requestSentinel->release();
-}
-
-void HttpClient::enableCookies(const char*) {}
-const std::string& HttpClient::getCookieFilename() { return _cookieFilename; }
-void HttpClient::setSSLVerification(const std::string& path) { _sslCaFilename = path; }
-const std::string& HttpClient::getSSLVerification() { return _sslCaFilename; }
-
-void HttpClient::send(HttpRequest* request)
-{
-    if (request == nullptr)
-        return;
-
-    // Fail explicitly but honor Cocos' callback and request lifetime contract.
-    request->retain();
-    HttpResponse* response = new HttpResponse(request);
-    response->setSucceed(false);
-    response->setResponseCode(0);
-    response->setErrorBuffer("HTTP transport is unavailable on Xbox 360");
-
-    const ccHttpRequestCallback& callback = request->getCallback();
-    if (callback)
-        callback(this, response);
-    else if (Ref* target = request->getTarget())
-    {
-        const SEL_HttpResponse selector = request->getSelector();
-        if (selector)
-            (target->*selector)(this, response);
-    }
-
-    response->release();
-    request->release();
-}
-
-void HttpClient::sendImmediate(HttpRequest* request)
-{
-    send(request);
-}
-
-void HttpClient::setTimeoutForConnect(int value) { _timeoutForConnect = value; }
-int HttpClient::getTimeoutForConnect() { return _timeoutForConnect; }
-void HttpClient::setTimeoutForRead(int value) { _timeoutForRead = value; }
-int HttpClient::getTimeoutForRead() { return _timeoutForRead; }
-void HttpClient::clearResponseAndRequestQueue() {}
-
-} // namespace network
-} // namespace cocos2d
 
 // The XSDK C runtime declares nftw through ftw.h but does not provide it.
 // Implement the depth-first physical walk required by Cocos FileUtils using
