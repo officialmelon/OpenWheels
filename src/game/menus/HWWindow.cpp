@@ -112,7 +112,13 @@ bool HWWindow::init(HWWindowAppearance appearance, HWWindowDelegate* delegate, b
             cocos2d::log("HWWindow: close button assets are unavailable");
             return false;
         }
-        _windowNode->addChild(Menu::create(_closeBtn, nullptr));
+        Menu* closeMenu = Menu::create(_closeBtn, nullptr);
+        if (closeMenu == nullptr)
+        {
+            cocos2d::log("HWWindow: failed to create close button menu");
+            return false;
+        }
+        _windowNode->addChild(closeMenu);
     }
 
     if (addMascot)
