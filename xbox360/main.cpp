@@ -63,6 +63,22 @@ bool createDemoTexture()
     return true;
 }
 
+bool createRenderTargetTexture()
+{
+    static uint8_t initialPixels[64 * 64 * 4] = {};
+    g_renderTargetTexture = openwheels::xbox360::renderer::createTextureRGBA(
+        64, 64, initialPixels, 64 * 4);
+    if (g_renderTargetTexture == openwheels::xbox360::renderer::kInvalidTexture ||
+        !openwheels::xbox360::renderer::registerRenderTarget(g_renderTargetTexture)) {
+        xsdk_log_write("OpenWheelsXboxProbe: Xenos render target registration FAIL");
+        openwheels::xbox360::renderer::destroyTexture(g_renderTargetTexture);
+        g_renderTargetTexture = openwheels::xbox360::renderer::kInvalidTexture;
+        return false;
+    }
+    xsdk_log_write("OpenWheelsXboxProbe: Xenos render target registered before presentation");
+    return true;
+}
+
 bool drawDemoQuad()
 {
     static const openwheels::xbox360::renderer::TexturedVertex textured[] = {
@@ -147,15 +163,12 @@ uint32_t channelFromStick(int16_t value)
 bool runRenderTargetCheck()
 {
     using namespace openwheels::xbox360::renderer;
-    static uint8_t initialPixels[64 * 64 * 4] = {};
-    g_renderTargetTexture = createTextureRGBA(64, 64, initialPixels, 64 * 4);
-    if (g_renderTargetTexture == kInvalidTexture || !registerRenderTarget(g_renderTargetTexture)) {
-        xsdk_log_write("OpenWheelsXboxProbe: Xenos render target registration FAIL");
-        destroyTexture(g_renderTargetTexture);
-        g_renderTargetTexture = kInvalidTexture;
+    // createRenderTargetTexture() deliberately ran before xsdk_present_open()
+    // and before the first presentation target was bound.
+    if (g_renderTargetTexture == kInvalidTexture) {
+        xsdk_log_write("OpenWheelsXboxProbe: early render target registration was not available");
         return false;
     }
-
     if (!beginRenderTarget(g_renderTargetTexture, true)) {
         xsdk_log_write("OpenWheelsXboxProbe: Xenos render target begin FAIL");
         destroyTexture(g_renderTargetTexture);
@@ -377,6 +390,15 @@ int main()
         return 1;
     }
     (void)createDemoTexture();
+    if (!createRenderTargetTexture()) {
+        openwheels::xbox360::renderer::destroyTexture(g_renderTargetTexture);
+        openwheels::xbox360::renderer::destroyTexture(g_demoTexture);
+        openwheels::xbox360::renderer::shutdown();
+        (void)xsdk_gpu_close();
+        if (storageMounted)
+            (void)openwheels::xbox360::storage::unmount();
+        return 1;
+    }
 
     uint32_t width = 0;
     uint32_t height = 0;
