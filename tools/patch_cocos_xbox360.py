@@ -1550,20 +1550,20 @@ def patch_engine_platform(cocos: Path) -> None:
     )
     source = replace_once(source, all_modules, xbox_modules, "Cocos Xbox module set")
     extension_include = (
-        "if(BUILD_EXTENSIONS)\\n"
-        "    include(../extensions/CMakeLists.txt)\\n"
-        "endif(BUILD_EXTENSIONS)\\n"
+        "if(BUILD_EXTENSIONS)\n"
+        "    include(../extensions/CMakeLists.txt)\n"
+        "endif(BUILD_EXTENSIONS)\n"
     )
     source = replace_once(
         source,
         extension_include,
         extension_include
-        + "if(OW_XBOX360)\\n"
-        + "    # OpenWheels uses Cocos ScrollView/TableView and GUI controls.\\n"
-        + "    # Keep Particle3D and physics nodes out: the title uses its own\\n"
-        + "    # Box2D solver and does not link Cocos' 3D/Chipmunk backends.\\n"
-        + "    list(FILTER COCOS_EXTENSIONS_SRC INCLUDE REGEX \"/GUI/\")\\n"
-        + "endif()\\n",
+        + "if(OW_XBOX360)\n"
+        + "    # OpenWheels uses Cocos ScrollView/TableView and GUI controls.\n"
+        + "    # Keep Particle3D and physics nodes out: the title uses its own\n"
+        + "    # Box2D solver and does not link Cocos' 3D/Chipmunk backends.\n"
+        + "    list(FILTER COCOS_EXTENSIONS_SRC INCLUDE REGEX \"/GUI/\")\n"
+        + "endif()\n",
         "Cocos Xbox keep only used GUI extension sources",
     )
     cocos_modules.write_text(source, encoding="utf-8")
