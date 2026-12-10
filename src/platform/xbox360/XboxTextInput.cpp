@@ -1,8 +1,10 @@
 #include "XboxTextInput.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "xsdk/kernel.h"
@@ -132,8 +134,17 @@ bool showOnScreenKeyboard(const char* title, const char* description, std::strin
         userIndex, titleBuffer, descriptionBuffer, defaultText,
         resultText, static_cast<uint32_t>(kKeyboardChars), &overlapped);
     status = xsdk_xam_returned(&overlapped, status);
-    while (status == ERROR_IO_PENDING || status == ERROR_IO_INCOMPLETE)
-        status = xsdk_xam_wait(&overlapped, 1000, nullptr);
+    while (status == ERROR_IO_PENDING || status == ERROR_IO_INCOMPLETE) {
+        if (overlapped.event != 0) {
+            status = xsdk_xam_wait(&overlapped, 1000, nullptr);
+        } else {
+            // If event creation failed, xsdk_xam_wait can only poll. Yield
+            // between polls while keeping the stack buffers alive for XAM.
+            status = xsdk_xam_wait(&overlapped, 0, nullptr);
+            if (status == ERROR_IO_PENDING || status == ERROR_IO_INCOMPLETE)
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        }
+    }
 
     if (status != ERROR_SUCCESS) {
         xsdk_log_write("OpenWheels Xbox: on-screen keyboard failed: 0x%08X",
