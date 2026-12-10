@@ -8,10 +8,11 @@ development, **not yet a verified playable game**.
 
 ## Current build validation
 
-Status verified December 10, 2026. The latest completed Xbox workflow is
-[run 48587869383](https://github.com/radmanplays/OpenWheels/actions/runs/48587869383),
-built from PR head
-`2863c42daeeec71385e9e76f343f903bc0685652`.
+Status reviewed December 10, 2026. The latest completed Xbox XEX build is
+[run 48592297447](https://github.com/radmanplays/OpenWheels/actions/runs/48592297447),
+built from source revision
+`1556f7620f09b31e4f32c05957b366110a6e1965`. It predates the current
+HTTP/TLS integration; the latest source revision is being rebuilt separately.
 
 | Area | Verified status |
 |---|---|
@@ -44,12 +45,27 @@ the system `file` utility to identify each as a Microsoft Xbox 360 executable.
 This verifies the produced build artifacts and their container format; it does
 not establish that the game boots or renders correctly on a console.
 
-The same head's [standard CI run](https://github.com/radmanplays/OpenWheels/actions/runs/48587869380)
-passed both jobs: unit tests and the headless game build/smoke tests. The Xbox
-build log also reports that Xenia's static instruction scan skips 144
-instructions and that analysis through those functions is unreliable. This
-is a scan warning, not an emulator boot result. Neither Xenia nor
-real-hardware gameplay has been confirmed.
+The prior baseline's [standard CI run](https://github.com/radmanplays/OpenWheels/actions/runs/48593447931)
+passed unit tests and headless game build/smoke tests. The Xbox build log also
+reports that Xenia's static instruction scan skips 144 instructions and that
+analysis through those functions is unreliable. This is a scan warning, not
+an emulator boot result. Neither Xenia nor real-hardware gameplay has been
+confirmed.
+
+## Current revision status
+
+The latest HTTP/TLS-enabled source includes a pinned Mbed TLS 3.6.7 and
+XSDK libcurl dependency, a Cocos HTTP-only network source selection, a shipped
+CA bundle, and explicit peer/hostname verification. Earlier attempts exposed
+two CI integration issues (Cocos network source selection matching two
+platform blocks, and the Mbed TLS framework submodule not being checked out);
+both were corrected in the workflow and patcher. The latest revision's Xbox
+CMake configuration, game/probe link, and XEX packaging must still pass before
+the HTTP/TLS build goal can be marked complete. Check the PR's latest workflow
+run for the authoritative result.
+
+The last known XEX artifact is from the baseline revision documented above;
+do not use it as evidence that the newer HTTP/TLS-enabled sources were built.
 
 ## Targets and outputs
 
@@ -71,7 +87,9 @@ The Cocos2d-x 3.17.2 source is fetched by the Xbox workflow and patched by
 `tools/patch_cocos_xbox360.py`. The patch selects console-compatible Cocos
 platform and module sources, avoids desktop GLFW/OpenGL dependencies, and
 connects supported Cocos triangle/texture batches to the Xenos renderer.
-The patched Cocos CMake project defines the `cocos2d` library target; its static archive and the final game executable both linked successfully in the workflow above.
+The patched Cocos CMake project defines the `cocos2d` library target; its
+static archive and the final game executable both linked successfully in the
+baseline workflow above.
 
 ## Implemented platform integration
 
@@ -96,6 +114,13 @@ The patched Cocos CMake project defines the `cocos2d` library target; its static
 - **Online protocol:** Xbox builds a small Blowfish subset from OpenSSL
   1.1.1w source for the existing Blowfish-CBC level protocol. The normal
   desktop build continues using its existing OpenSSL dependency.
+- **HTTP/HTTPS source integration:** Cocos HTTP and download sources use the
+  pinned XSDK libcurl port with Mbed TLS. Peer and hostname verification are
+  enabled, and the XSDK CA bundle is staged as
+  `build/xbox360/assets/cacert.pem`. WebSocket and Socket.IO are excluded
+  from the Xbox Cocos network target; the separate TCP/LAN implementation
+  remains available. The latest cross-build/link and runtime request path
+  still need verification.
 
 These are source/build integration statements, not hardware-test claims.
 
@@ -112,9 +137,12 @@ These are source/build integration statements, not hardware-test claims.
   clipboard paste is unavailable. Closing an edit control suppresses its late
   callback, but the current XSDK wrapper does not expose a way to dismiss an
   already-open XAM keyboard programmatically.
-- Cocos HTTP/HTTPS requests fail explicitly because an HTTP/TLS transport is
-  not implemented. TCP/LAN peer networking is compiled, but HTTP-backed online
-  services such as account and online-level APIs are unavailable.
+- The Cocos HTTP/HTTPS transport is now integrated in source using the pinned
+  XSDK libcurl and Mbed TLS dependencies, with certificate and hostname
+  verification enabled. The latest Xbox cross-build and XEX outputs still
+  need verification, and successful HTTPS requests have not been confirmed
+  in Xenia or on hardware. The HTTP-backed account and online-level APIs
+  therefore remain unverified at runtime.
 - `Application::openURL()` has no Xbox browser implementation.
 - The audio, storage, network and controller adapters have not been
   validated for latency, persistence, reconnect behavior or sustained use
@@ -132,11 +160,12 @@ python3 tools/prepare_xbox_assets.py \
 
 ## Build
 
-The GitHub Actions workflow checks out XSDK, SDL3-Xenon, FAudio-Xenon and
-glslang-Xenon; builds or restores the PowerPC toolchain; builds the XSDK
-runtime and shader compiler; fetches and patches Cocos; configures this
-CMake project with the XSDK toolchain; then builds and verifies the game and
-probe targets.
+The GitHub Actions workflow checks out XSDK, SDL3-Xenon, FAudio-Xenon,
+glslang-Xenon, and the pinned XSDK Mbed TLS and libcurl ports. It fetches
+Mbed TLS's framework submodule recursively, builds or restores the PowerPC
+toolchain, builds the XSDK runtime and shader compiler, fetches and patches
+Cocos, configures this CMake project with the XSDK toolchain, then builds and
+verifies the game and probe targets.
 
 For a local build, first install/build XSDK, its PowerPC toolchain and the
 XSDK-compatible GLSL compiler. From the repository root:
@@ -144,6 +173,14 @@ XSDK-compatible GLSL compiler. From the repository root:
 ```sh
 export XSDK_SDK="$HOME/xsdk"
 export XSDK_TOOLCHAIN="$HOME/xsdk-gcc"
+
+# HTTP/HTTPS dependencies are pinned to the revisions used by CI.
+mkdir -p thirdparty
+git clone https://github.com/xenosworks/mbedtls-xenon thirdparty/mbedtls-xenon
+git -C thirdparty/mbedtls-xenon checkout 591b04adbec4bc5582649601f4407506a610162b
+git -C thirdparty/mbedtls-xenon submodule update --init --recursive
+git clone https://github.com/xenosworks/curl-xenon thirdparty/curl-xenon
+git -C thirdparty/curl-xenon checkout a6b70bd06820e1c625f47fe0e592e08c5daaa6b4
 
 cmake -S xbox360 -B build/xbox360 -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$XSDK_SDK/cmake/xsdk.cmake" \
