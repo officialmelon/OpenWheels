@@ -12,6 +12,7 @@
 #include "platform/CCGLView.h"
 #include "platform/CCFileUtils.h"
 #include "platform/xbox360/XboxGLView.h"
+#include "xsdk/log.h"
 
 NS_CC_BEGIN
 
@@ -43,13 +44,23 @@ int Application::run()
 
     glview->retain();
 
+    bool firstFrame = true;
     while (!glview->windowShouldClose())
     {
         const auto frameInterval = std::chrono::microseconds(
             _animationInterval > 0 ? _animationInterval : (1000000L / 60L));
         const auto frameStart = std::chrono::steady_clock::now();
+        if (firstFrame)
+            xsdk_log_write("OpenWheelsXbox: entering first Director::mainLoop");
         director->mainLoop();
+        if (firstFrame)
+            xsdk_log_write("OpenWheelsXbox: first Director::mainLoop returned");
         glview->pollEvents();
+        if (firstFrame)
+        {
+            xsdk_log_write("OpenWheelsXbox: first GLView pollEvents returned");
+            firstFrame = false;
+        }
 
         const auto elapsed =
             std::chrono::steady_clock::now() - frameStart;
