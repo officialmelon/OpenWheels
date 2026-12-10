@@ -20,9 +20,9 @@ HWWindow* HWWindow::create(HWWindowAppearance appearance, HWWindowDelegate* dele
 
     if (!window->init(appearance, delegate, addCloseBtn, addMascot))
     {
-        cocos2d::log("HWWindow: initialization failed; required UI resources are unavailable");
-        delete window;
-        return nullptr;
+        // Keep a non-null, partially initialized node for legacy callers. Its
+        // show* methods detect missing resources and log a clean no-op.
+        cocos2d::log("HWWindow: initialization incomplete; required UI resources are unavailable");
     }
 
     window->autorelease();
@@ -272,6 +272,7 @@ HWWindow::HWWindow()
     _buttonSpacing = 50.0f;
     _dismissed = false;
     _dismissUponButtonPress = true;
+    _touchListener = nullptr;
     _windowNode = nullptr;
     _windowFrame = nullptr;
     _headerLabel = nullptr;
