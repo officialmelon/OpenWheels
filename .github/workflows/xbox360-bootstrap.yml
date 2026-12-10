@@ -61,6 +61,19 @@ jobs:
           repository: xenosworks/xsdk
           ref: 9e6de98f6b5d737bce0fecd2864edae94bdd2637
           path: xsdk
+      - name: Check out Mbed TLS for XSDK HTTP/TLS
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/mbedtls-xenon
+          ref: 591b04adbec4bc5582649601f4407506a610162b
+          path: thirdparty/mbedtls-xenon
+
+      - name: Check out libcurl for XSDK HTTP/HTTPS
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/curl-xenon
+          ref: a6b70bd06820e1c625f47fe0e592e08c5daaa6b4
+          path: thirdparty/curl-xenon
 
       - name: Check out SDL3-Xenon audio platform
         uses: actions/checkout@v4
@@ -193,5 +206,6 @@ jobs:
           path: |
             build/xbox360/OpenWheelsXboxGame.xex
             build/xbox360/OpenWheelsXboxProbe.xex
+            build/xbox360/assets/cacert.pem
           if-no-files-found: error
           retention-days: 30
