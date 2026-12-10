@@ -107,11 +107,11 @@ bool AudioEngineImpl::init()
 FAudioWaveFormatEx AudioEngineImpl::DecodedSound::format() const
 {
     FAudioWaveFormatEx result = {};
-    result.wFormatTag = FAUDIO_FORMAT_IEEE_FLOAT;
+    result.wFormatTag = FAUDIO_FORMAT_PCM;
     result.nChannels = static_cast<uint16_t>(channels);
     result.nSamplesPerSec = sampleRate;
-    result.wBitsPerSample = 32;
-    result.nBlockAlign = static_cast<uint16_t>(channels * sizeof(float));
+    result.wBitsPerSample = 16;
+    result.nBlockAlign = static_cast<uint16_t>(channels * sizeof(int16_t));
     result.nAvgBytesPerSec = sampleRate * result.nBlockAlign;
     result.cbSize = 0;
     return result;
@@ -155,13 +155,12 @@ std::shared_ptr<AudioEngineImpl::DecodedSound> AudioEngineImpl::loadSound(
         return nullptr;
     }
 
-    const uint64_t floatCount =
+    const uint64_t sampleCount =
         static_cast<uint64_t>(totalFrames) * static_cast<uint64_t>(info.channels);
     // stb_vorbis' interleaved decoder accepts its output capacity as int.
-    // Bound the total float count here so remainingFrames * channels below
-    // cannot overflow before that capacity is passed to the decoder.
-    if (floatCount > static_cast<uint64_t>(std::numeric_limits<int>::max()) ||
-        floatCount > std::numeric_limits<size_t>::max() / sizeof(float)) {
+    // Bound the total sample count before allocating or passing that capacity.
+    if (sampleCount > static_cast<uint64_t>(std::numeric_limits<int>::max()) ||
+        sampleCount > std::numeric_limits<size_t>::max() / sizeof(int16_t)) {
         stb_vorbis_close(decoder);
         CCLOGERROR("OpenWheels Xbox audio: decoded stream is too large: %s", fullPath.c_str());
         return nullptr;
@@ -172,19 +171,19 @@ std::shared_ptr<AudioEngineImpl::DecodedSound> AudioEngineImpl::loadSound(
     sound->sampleRate = info.sample_rate;
     sound->channels = static_cast<uint32_t>(info.channels);
     sound->frames = totalFrames;
-    sound->samples.resize(static_cast<size_t>(floatCount));
+    sound->samples.resize(static_cast<size_t>(sampleCount));
 
     uint32_t decodedFrames = 0;
     while (decodedFrames < totalFrames) {
         const uint32_t remainingFrames = totalFrames - decodedFrames;
-        const int roomInFloats = static_cast<int>(
+        const int roomInSamples = static_cast<int>(
             remainingFrames * sound->channels);
-        const int decoded = stb_vorbis_get_samples_float_interleaved(
+        const int decoded = stb_vorbis_get_samples_short_interleaved(
             decoder,
             static_cast<int>(sound->channels),
             sound->samples.data() +
                 static_cast<size_t>(decodedFrames) * sound->channels,
-            roomInFloats);
+            roomInSamples);
         if (decoded <= 0)
             break;
         decodedFrames += static_cast<uint32_t>(decoded);
@@ -223,7 +222,7 @@ bool AudioEngineImpl::createVoice(
     const uint32_t remainingFrames = info.sound->frames - startFrame;
     const uint64_t byteCount =
         static_cast<uint64_t>(remainingFrames) *
-        info.sound->channels * sizeof(float);
+        info.sound->channels * sizeof(int16_t);
     if (byteCount == 0 || byteCount > std::numeric_limits<uint32_t>::max()) {
         FAudioVoice_DestroyVoice(info.voice);
         info.voice = nullptr;
