@@ -155,8 +155,18 @@ Stage assets (including MP3-to-OGG conversion) with:
 ```sh
 python3 tools/prepare_xbox_assets.py \
   --source /path/to/your/assets \
-  --destination build/xbox360/assets
+  --destination build/xbox360/assets \
+  --game-lib /path/to/your/Android/libMyGame.so
 ```
+
+The `--game-lib` option is important: it generates `soundlist.tsv` and
+`gametext.tsv` in the runtime asset root using the supplied game binary.
+Without it, the game logs that those tables are missing; the sound-ID lookup
+table is unavailable and long reconstructed UI strings may be empty. The
+Xbox CMake build cannot generate these proprietary-data tables by itself,
+because the original game binary is not included in the repository. Add
+`--ios-binary /path/to/happywheels` when your own iOS binary is available and
+you also want to extract `OW_IOSTEXT` entries.
 
 ## Build
 
