@@ -11,6 +11,7 @@
 #include "input/Gamepad.h"
 #include "platform/CCGLView.h"
 #include "platform/CCFileUtils.h"
+#include "platform/xbox360/XboxGLView.h"
 
 NS_CC_BEGIN
 
@@ -70,8 +71,10 @@ int Application::run()
         director->mainLoop();
     }
 
+    const bool presentationFailed =
+        static_cast<GLViewXSDK*>(glview)->hasFatalError();
     glview->release();
-    return EXIT_SUCCESS;
+    return presentationFailed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
 void Application::setAnimationInterval(float interval)
