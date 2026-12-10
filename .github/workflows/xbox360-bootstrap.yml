@@ -59,28 +59,28 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: xenosworks/xsdk
-          ref: main
+          ref: 9e6de98f6b5d737bce0fecd2864edae94bdd2637
           path: xsdk
 
       - name: Check out SDL3-Xenon audio platform
         uses: actions/checkout@v4
         with:
           repository: xenosworks/SDL-xenon
-          ref: xenon
+          ref: adb87a744ae056f1849718770cf198fa6c4899f9
           path: thirdparty/SDL-xenon
 
       - name: Check out FAudio-Xenon mixer
         uses: actions/checkout@v4
         with:
           repository: xenosworks/FAudio-xenon
-          ref: xenon
+          ref: 9ec024c7dbc70b61e57b48dff8e2e09319db5aec
           path: thirdparty/FAudio-xenon
 
       - name: Check out XSDK-compatible glslang
         uses: actions/checkout@v4
         with:
           repository: xenosworks/glslang-xenon
-          ref: xenon
+          ref: d2f00185cf5feaa449f6e15c1894fb232b2b6bcd
           path: glslang-xenon
 
       - name: Install xsdk toolchain build dependencies
