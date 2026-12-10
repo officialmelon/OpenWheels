@@ -53,9 +53,11 @@ void AppDelegate::initGLContextAttrs()
 bool AppDelegate::applicationDidFinishLaunching()
 {
 #if defined(OW_PLATFORM_XBOX360)
-    // XAM mounts the title's save package before Cocos or UserDefault reads paths.
+    // Prefer the title's XAM save package. If no storage device/profile is
+    // available, XboxSaveStore falls back to a title-local writable directory
+    // so the game can still launch with non-persistent settings.
     if (!openwheels::xbox360::storage::mount())
-        return false;
+        CCLOG("OpenWheels Xbox: persistent save storage unavailable; continuing with fallback storage");
     if (!openwheels::xbox360::platform::installFileUtils())
     {
         (void)openwheels::xbox360::storage::unmount();
