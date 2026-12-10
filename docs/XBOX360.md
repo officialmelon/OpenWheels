@@ -8,42 +8,46 @@ development, **not yet a verified playable game**.
 
 ## Current build validation
 
-Status recorded December 10, 2026. See the
-[latest Xbox workflow](https://github.com/radmanplays/OpenWheels/actions/workflows/xbox360-bootstrap.yml)
-for the current result.
+Status recorded December 10, 2026. The latest completed Xbox workflow is
+[run 48579887705](https://github.com/radmanplays/OpenWheels/actions/runs/48579887705),
+built from PR head
+`001cf1d7b2cde1345d12821d3eddbd73b471020b`.
 
 | Area | Verified status |
 |---|---|
-| XSDK PowerPC C/C++ toolchain | Built and compiler-checked in preceding CI |
-| XSDK runtime and shader compiler | Built in preceding CI |
-| XSDK-compatible glslang | Built in preceding CI |
-| Cocos2d-x 3.17.2 fetch and Xbox patch | Passed in preceding CI |
-| Xbox CMake configuration | Passed in preceding CI |
-| Full game Ninja build | Not yet passed |
-| Cocos `cocos2d` static library link | Not yet confirmed by a completed build |
-| `OpenWheelsXboxGame` link and `OpenWheelsXboxGame.xex` | Not yet verified |
-| `OpenWheelsXboxProbe.xex` on the latest head | Not yet verified |
-| Emulator boot | No confirmed test |
-| Real Xbox 360 hardware | No confirmed test |
+| XSDK PowerPC C/C++ toolchain | Built and compiler-checked |
+| XSDK runtime and shader compiler | Built successfully |
+| XSDK-compatible glslang | Built successfully |
+| Cocos2d-x 3.17.2 fetch and Xbox patch | Passed |
+| Xbox CMake configuration | Passed |
+| Cocos `cocos2d` static library | Compiled and linked into the game |
+| `OpenWheelsXboxGame` | Linked successfully |
+| `OpenWheelsXboxProbe` | Linked successfully |
+| Game XEX | Produced; 13,553,664 bytes |
+| Probe XEX | Produced; 950,272 bytes |
+| Emulator boot / gameplay | Not tested |
+| Real Xbox 360 hardware | Not tested |
 
-The full build on commit `ad686bb2229a9a2481a7a758090fed93b8a219ad`
-reached 894/990 Ninja steps. The Xenos renderer, Xbox audio/input/network
-sources, online UI and the vendored Blowfish sources compiled. The build then
-stopped at `src/online/Protocol.cpp` because its `#include <zlib.h>` did
-not receive the zlib target's include directories. Commit
-`0ace5f3d3f1b32d021fff5b7473874c6c97e5d0f` adds the XSDK-built
-`zlibstatic` target to both the GameCore compile usage requirements and the
-game executable link. Xbox workflow run
-[48419189864](https://github.com/radmanplays/OpenWheels/actions/runs/48419189864)
-was started to validate that fix; it was still installing build dependencies
-at the last recorded check. Standard CI unit tests passed on that head, while
-the headless smoke test was still running.
+The workflow checked that both XEX files were non-empty and recorded these
+SHA-256 hashes:
 
-A successful CMake configure or a successfully compiled diagnostic probe is
-not proof that the Cocos library and actual game executable link. The
-workflow's final build step must produce **both** non-empty XEX files and
-prints each file's size and SHA-256 checksum. Only then should those outputs
-be described as built.
+- Game: `afba9b5cfd382ee2e0f322f3a7b180d0d3dd4d6e36e196f1e051d42164750c2b`
+- Probe: `6ec4b81517acca6b05ed3ba35bd58a48b51b94dcc926305c9adab2026700a058`
+
+Both files were uploaded in the
+[openwheels-xbox360-xex artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48579887705/artifacts/16423061418).
+I downloaded that artifact and confirmed both files have an `XEX2` header;
+the system `file` utility identifies each as a Microsoft Xbox 360 executable.
+This verifies the built artifacts and their container identification, not
+whether the game starts or renders correctly on a console.
+
+The same head's [standard CI run](https://github.com/radmanplays/OpenWheels/actions/runs/48579887663)
+passed its unit tests and headless smoke tests. The full Xbox build log also
+reports that Xenia's static instruction scan skips 142 instructions and that
+results through those functions are unreliable. This is a scan warning, not
+an emulator boot result. Neither Xenia nor real-hardware gameplay has been
+confirmed.
+
 
 ## Targets and outputs
 
@@ -65,8 +69,7 @@ The Cocos2d-x 3.17.2 source is fetched by the Xbox workflow and patched by
 `tools/patch_cocos_xbox360.py`. The patch selects console-compatible Cocos
 platform and module sources, avoids desktop GLFW/OpenGL dependencies, and
 connects supported Cocos triangle/texture batches to the Xenos renderer.
-The patched Cocos CMake project defines the `cocos2d` library target; its
-successful archive link remains subject to full-build verification.
+The patched Cocos CMake project defines the `cocos2d` library target; its static archive and the final game executable both linked successfully in the workflow above.
 
 ## Implemented platform integration
 
@@ -103,8 +106,13 @@ These are source/build integration statements, not hardware-test claims.
 - Arbitrary custom OpenGL commands and all game-specific shader/texture
   formats have not been inventoried or ported. Compatibility-shim no-ops
   must not be interpreted as rendering support.
-- The Xbox GLView does not yet provide a software keyboard/IME or desktop
-  clipboard paste. Online UI text entry is therefore incomplete.
+- Cocos IME and EditBox text entry use the XAM on-screen keyboard. Desktop
+  clipboard paste is unavailable. Closing an edit control suppresses its late
+  callback, but the current XSDK wrapper does not expose a way to dismiss an
+  already-open XAM keyboard programmatically.
+- Cocos HTTP/HTTPS requests fail explicitly because an HTTP/TLS transport is
+  not implemented. TCP/LAN peer networking is compiled, but HTTP-backed online
+  services such as account and online-level APIs are unavailable.
 - `Application::openURL()` has no Xbox browser implementation.
 - The audio, storage, network and controller adapters have not been
   validated for latency, persistence, reconnect behavior or sustained use
@@ -150,7 +158,7 @@ Xbox link inputs.
 ## Console testing
 
 These unsigned homebrew XEX files require a console/environment that can
-launch unsigned code. When the game XEX is actually produced, validate the
+launch unsigned code. The current CI outputs are build artifacts only; validate the
 main menu, controller navigation, character selection, campaign levels,
 terrain/physics, effects, audio, editor, save persistence, networking,
 shutdown and memory/GPU stability separately from the diagnostic probe.
