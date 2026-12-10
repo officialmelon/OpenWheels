@@ -1,5 +1,7 @@
 #include "platform/xbox360/XboxFileUtils.h"
 
+#include <algorithm>
+#include <cctype>
 #include <sys/stat.h>
 #include <string>
 
@@ -37,19 +39,28 @@ public:
         if (stat(resolved.c_str(), &info) == 0 && S_ISREG(info.st_mode))
             return resolved;
 
-        // The FAudio/XSDK backend decodes Ogg Vorbis. The asset preparation
-        // script converts music MP3s to same-stem OGG files; retain the
-        // original game-side MP3 path and resolve its OGG counterpart here.
-        const std::string extension = ".mp3";
-        if (filename.size() > extension.size() &&
-            filename.compare(filename.size() - extension.size(),
-                              extension.size(), extension) == 0) {
-            std::string oggName = filename;
-            oggName.replace(oggName.size() - extension.size(), extension.size(), ".ogg");
-            const std::string oggResolved =
-                cocos2d::FileUtils::fullPathForFilename(oggName);
-            if (stat(oggResolved.c_str(), &info) == 0 && S_ISREG(info.st_mode))
-                return oggResolved;
+        // The Xbox FAudio backend decodes Ogg Vorbis. Asset staging
+        // transcodes common source formats to same-stem OGG files; preserve
+        // the original game-side path and resolve its OGG counterpart.
+        const size_t dot = filename.find_last_of('.');
+        if (dot != std::string::npos && dot + 1 < filename.size()) {
+            std::string extension = filename.substr(dot);
+            std::transform(extension.begin(), extension.end(), extension.begin(),
+                           [](unsigned char ch) {
+                               return static_cast<char>(std::tolower(ch));
+                           });
+            const bool convertible =
+                extension == ".mp3" || extension == ".wav" ||
+                extension == ".flac" || extension == ".m4a" ||
+                extension == ".aac" || extension == ".wma";
+            if (convertible) {
+                std::string oggName = filename;
+                oggName.replace(dot, std::string::npos, ".ogg");
+                const std::string oggResolved =
+                    cocos2d::FileUtils::fullPathForFilename(oggName);
+                if (stat(oggResolved.c_str(), &info) == 0 && S_ISREG(info.st_mode))
+                    return oggResolved;
+            }
         }
 
         return resolved;
