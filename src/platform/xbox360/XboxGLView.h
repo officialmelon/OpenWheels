@@ -19,6 +19,7 @@ public:
     void setIMEKeyboardState(bool open) override;
     void pollEvents() override;
     bool windowShouldClose() override;
+    bool hasFatalError() const { return _fatalError; }
     void setScissorInPoints(float x, float y, float width, float height) override;
     void disableScissor();
     bool isScissorEnabled() override;
@@ -29,6 +30,7 @@ private:
 
     bool init();
     bool _shouldClose;
+    bool _fatalError;
     bool _frameReady;
     uint32_t _frameAddress;
     uint32_t _frameWidth;
