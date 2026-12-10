@@ -3,8 +3,9 @@
 
 The Xenon FAudio build decodes mono/stereo Ogg Vorbis. This tool transcodes
 common source audio formats to same-stem OGG files; the Xbox FileUtils adapter
-maps original audio paths to those staged files. Other assets are copied
-without modification. No game assets are bundled in the repository.
+maps original audio paths to those staged files. It can also generate the
+runtime sound-name and long-text tables from the user's own libMyGame.so.
+No proprietary game assets or binaries are bundled in the repository.
 """
 from __future__ import annotations
 
@@ -68,6 +69,37 @@ def stage_assets(source: Path, destination: Path, ffmpeg: str) -> tuple[int, int
     return copied, converted
 
 
+def generate_runtime_tables(game_library: Path, destination: Path, ios_binary: Path | None = None) -> None:
+    """Generate soundlist.tsv and gametext.tsv beside the staged assets."""
+    game_library = game_library.resolve()
+    destination = destination.resolve()
+    if not game_library.is_file():
+        raise FileNotFoundError(f"game library does not exist: {game_library}")
+
+    repository_root = Path(__file__).resolve().parent
+    soundlist_script = repository_root / "tools" / "re" / "extract_soundlist.py"
+    gametext_script = repository_root / "tools" / "re" / "extract_gametext.py"
+    destination.mkdir(parents=True, exist_ok=True)
+
+    subprocess.run([
+        sys.executable, str(soundlist_script),
+        "--so", str(game_library),
+        "--out", str(destination / "soundlist.tsv"),
+    ], check=True)
+
+    command = [
+        sys.executable, str(gametext_script),
+        "--so", str(game_library),
+        "--out", str(destination / "gametext.tsv"),
+    ]
+    if ios_binary is not None:
+        ios_binary = ios_binary.resolve()
+        if not ios_binary.is_file():
+            raise FileNotFoundError(f"iOS game binary does not exist: {ios_binary}")
+        command.extend(["--ios", str(ios_binary)])
+    subprocess.run(command, check=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True,
@@ -76,21 +108,36 @@ def main() -> int:
                         help="output directory to place beside the Xbox XEX")
     parser.add_argument("--ffmpeg", default="ffmpeg",
                         help="ffmpeg executable (default: ffmpeg on PATH)")
+    parser.add_argument("--game-lib", type=Path,
+                        help="user-owned Android arm64 libMyGame.so; generates soundlist.tsv and gametext.tsv")
+    parser.add_argument("--ios-binary", type=Path,
+                        help="optional user-owned iOS game binary for OW_IOSTEXT entries")
     args = parser.parse_args()
+
+    if args.ios_binary is not None and args.game_lib is None:
+        parser.error("--ios-binary requires --game-lib")
 
     try:
         copied, converted = stage_assets(args.source, args.destination, args.ffmpeg)
+        print(f"staged {copied} files and converted {converted} audio files to OGG")
+        if args.game_lib is not None:
+            generate_runtime_tables(args.game_lib, args.destination, args.ios_binary)
+        else:
+            print(
+                "warning: soundlist.tsv and gametext.tsv were not generated; "
+                "pass --game-lib with your own Android libMyGame.so",
+                file=sys.stderr,
+            )
     except FileNotFoundError as exc:
         print(f"asset staging failed: {exc}", file=sys.stderr)
         return 2
     except subprocess.CalledProcessError as exc:
-        print(f"ffmpeg failed while converting an audio asset: {exc}", file=sys.stderr)
+        print(f"asset conversion/table generation failed: {exc}", file=sys.stderr)
         return 3
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"asset staging failed: {exc}", file=sys.stderr)
         return 2
 
-    print(f"staged {copied} files and converted {converted} audio files to OGG")
     return 0
 
 
