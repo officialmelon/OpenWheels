@@ -2,9 +2,11 @@
 
 #include <cerrno>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
-#include <sys/stat.h>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "xsdk/log.h"
 #include "xsdk/xam.h"
@@ -26,6 +28,44 @@ XsdkSave g_save = {};
 bool g_mounted = false;
 std::string g_writablePath;
 
+bool verifyWritableDirectory(const char* path)
+{
+    struct stat info = {};
+    if (stat(path, &info) != 0 || !S_ISDIR(info.st_mode))
+        return false;
+
+    // A successful stat only proves this is a directory. On the game: fallback
+    // drive it may still be read-only, so prove create/write/close/unlink work
+    // before returning it as FileUtils' writable path.
+    for (uint32_t attempt = 0; attempt < 8; ++attempt)
+    {
+        const std::string probeDirectory =
+            std::string(path) + "/.ow_write_probe_" + std::to_string(attempt);
+        if (mkdir(probeDirectory.c_str(), 0700) != 0)
+        {
+            if (errno == EEXIST)
+                continue;
+            return false;
+        }
+
+        const std::string probeFile = probeDirectory + "/probe";
+        FILE* file = std::fopen(probeFile.c_str(), "wb");
+        bool writable = file != nullptr;
+        if (file != nullptr)
+        {
+            if (std::fputs("OpenWheels", file) < 0 || std::fclose(file) != 0)
+                writable = false;
+        }
+
+        const bool fileRemoved =
+            !writable || std::remove(probeFile.c_str()) == 0;
+        const bool directoryRemoved = rmdir(probeDirectory.c_str()) == 0;
+        return writable && fileRemoved && directoryRemoved;
+    }
+
+    return false;
+}
+
 void useFallbackWritablePath()
 {
     // Never report a path as writable until both creation and validation succeed.
@@ -39,11 +79,10 @@ void useFallbackWritablePath()
         return;
     }
 
-    struct stat info = {};
-    if (stat(kFallbackWritableDirectory, &info) != 0 || !S_ISDIR(info.st_mode))
+    if (!verifyWritableDirectory(kFallbackWritableDirectory))
     {
         xsdk_log_write(
-            "OpenWheels: fallback path is not a directory: %s",
+            "OpenWheels: fallback path is not writable: %s",
             kFallbackWritableDirectory);
         return;
     }
@@ -106,11 +145,10 @@ bool mount()
         return false;
     }
 
-    struct stat info = {};
-    if (stat(kWritableDirectory, &info) != 0 || !S_ISDIR(info.st_mode))
+    if (!verifyWritableDirectory(kWritableDirectory))
     {
         xsdk_log_write(
-            "OpenWheels: save directory is not available: %s",
+            "OpenWheels: save directory is not writable: %s",
             kWritableDirectory);
         (void)unmount();
         useFallbackWritablePath();
