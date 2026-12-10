@@ -1021,7 +1021,6 @@ def patch_clipping_rectangle(cocos: Path) -> None:
     source_path.write_text(source, encoding="utf-8")
 
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
-    network_downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
     source = ui_layout.read_text(encoding="utf-8")
     source = replace_once(
         source,
@@ -1811,6 +1810,7 @@ def main() -> None:
     clipping_rectangle = cocos / "cocos/2d/CCClippingRectangleNode.cpp"
     clipping_rectangle_header = cocos / "cocos/2d/CCClippingRectangleNode.h"
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
+    network_downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
     required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout, network_downloader)
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
