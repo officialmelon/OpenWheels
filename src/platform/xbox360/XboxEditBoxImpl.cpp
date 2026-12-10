@@ -1,11 +1,41 @@
 #include "ui/UIEditBox/UIEditBoxImpl-common.h"
 
+#include <algorithm>
 #include <string>
 
 #include "XboxTextInput.h"
 
 namespace cocos2d {
 namespace ui {
+namespace {
+
+void applyEditBoxLimits(std::string& text, int maxLength, EditBox::InputMode inputMode)
+{
+    if (inputMode != EditBox::InputMode::ANY) {
+        text.erase(std::remove(text.begin(), text.end(), '\\r'), text.end());
+        text.erase(std::remove(text.begin(), text.end(), '\\n'), text.end());
+    }
+
+    if (maxLength < 0)
+        return;
+
+    size_t position = 0;
+    int characters = 0;
+    while (position < text.size() && characters < maxLength) {
+        const unsigned char first = static_cast<unsigned char>(text[position]);
+        size_t bytes = 1;
+        if ((first & 0xE0u) == 0xC0u) bytes = 2;
+        else if ((first & 0xF0u) == 0xE0u) bytes = 3;
+        else if ((first & 0xF8u) == 0xF0u) bytes = 4;
+        if (position + bytes > text.size())
+            bytes = 1;
+        position += bytes;
+        ++characters;
+    }
+    text.resize(position);
+}
+
+} // namespace
 
 class EditBoxImplXbox final : public EditBoxImplCommon
 {
@@ -39,6 +69,8 @@ public:
         std::string text = getText() ? getText() : "";
         const bool accepted = openwheels::xbox360::input::showOnScreenKeyboard(
             "OpenWheels", "Enter text for the game", text);
+        if (accepted)
+            applyEditBoxLimits(text, _maxLength, _editBoxInputMode);
 
         if (accepted) {
             if (text != getText())
