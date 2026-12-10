@@ -626,7 +626,17 @@ HWWindow* Settings::createWindow(HWWindowAppearance appearance, HWWindowDelegate
                                  bool addMascot)
 {
     Scene* runningScene = Director::getInstance()->getRunningScene();
+    if (runningScene == nullptr)
+    {
+        cocos2d::log("Settings: cannot create modal window without a running scene");
+        return nullptr;
+    }
     HWWindow* window = HWWindow::create(appearance, delegate, addCloseBtn, addMascot);
+    if (window == nullptr)
+    {
+        cocos2d::log("Settings: failed to allocate modal window");
+        return nullptr;
+    }
     runningScene->addChild(window, globals::ui::alertWindowDepth);
     return window;
 }
