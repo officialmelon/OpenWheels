@@ -115,7 +115,6 @@ bool showOnScreenKeyboard(const char* title, const char* description, std::strin
 
     uint16_t defaultText[kKeyboardChars] = {};
     uint16_t resultText[kKeyboardChars] = {};
-    std::copy(titleText.begin(), titleText.end(), defaultText);
     // Keep the title and description in their own terminated buffers.
     uint16_t titleBuffer[kKeyboardChars] = {};
     uint16_t descriptionBuffer[kKeyboardChars] = {};
