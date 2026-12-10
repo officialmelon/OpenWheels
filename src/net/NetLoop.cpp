@@ -73,8 +73,19 @@ void NetLoop::shutdown() {
     }
 
     if (_thread.joinable()) _thread.join();
-    std::lock_guard<std::mutex> lock(_postMutex);
-    _posted.clear();
+
+    // The worker is stopped, so no thread can access these ownership lists.
+    // Releasing them here closes any listener/channel sockets before XAM
+    // storage is unmounted and the process tears down.
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        _pollables.clear();
+        _added.clear();
+    }
+    {
+        std::lock_guard<std::mutex> lock(_postMutex);
+        _posted.clear();
+    }
 }
 
 void NetLoop::run() {
