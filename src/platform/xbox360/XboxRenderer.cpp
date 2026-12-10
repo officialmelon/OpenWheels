@@ -379,11 +379,15 @@ bool registerRenderTarget(TextureId texture)
     if (!record.used || record.texture.format != XSDK_FORMAT_R8G8B8A8 ||
         record.texture.width < 8 || record.texture.height < 8 ||
         record.texture.width > 1280 || record.texture.height > 720) return false;
+
+    // Cocos may construct RenderTexture resources while loading a scene, before
+    // the first presentation frame has bound the display target. Registration
+    // must therefore validate the texture itself only; the combined eDRAM
+    // budget is checked in beginRenderTarget(), when the active display size is
+    // known and the target is actually about to be bound.
     const uint32_t tiles = xsdk_gpu_target_tiles(record.texture.width, record.texture.height);
-    const uint32_t parentTiles = xsdk_gpu_target_tiles(g_currentTarget.width, g_currentTarget.height);
-    if (!g_currentTarget.valid || !g_currentTarget.presentation || tiles == 0 || parentTiles == 0 ||
-        parentTiles > XSDK_EDRAM_TILES / 2u || tiles > (XSDK_EDRAM_TILES - parentTiles * 2u) / 2u) {
-        xsdk_log_write("OpenWheels: Xenos render texture exceeds available eDRAM alongside the display target");
+    if (tiles == 0 || tiles > XSDK_EDRAM_TILES / 2u) {
+        xsdk_log_write("OpenWheels: Xenos render texture is too large for eDRAM");
         return false;
     }
     xsdk_texture_base_at_corner(&record.texture);
