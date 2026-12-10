@@ -8,46 +8,48 @@ development, **not yet a verified playable game**.
 
 ## Current build validation
 
-Status recorded December 10, 2026. The latest completed Xbox workflow is
-[run 48579887705](https://github.com/radmanplays/OpenWheels/actions/runs/48579887705),
+Status verified December 10, 2026. The latest completed Xbox workflow is
+[run 48587869383](https://github.com/radmanplays/OpenWheels/actions/runs/48587869383),
 built from PR head
-`001cf1d7b2cde1345d12821d3eddbd73b471020b`.
+`2863c42daeeec71385e9e76f343f903bc0685652`.
 
 | Area | Verified status |
 |---|---|
-| XSDK PowerPC C/C++ toolchain | Built and compiler-checked |
+| XSDK PowerPC C/C++ toolchain | Compiler-checked; cached toolchain restored |
 | XSDK runtime and shader compiler | Built successfully |
 | XSDK-compatible glslang | Built successfully |
 | Cocos2d-x 3.17.2 fetch and Xbox patch | Passed |
 | Xbox CMake configuration | Passed |
-| Cocos `cocos2d` static library | Compiled and linked into the game |
-| `OpenWheelsXboxGame` | Linked successfully |
-| `OpenWheelsXboxProbe` | Linked successfully |
+| Cocos `cocos2d` static library | Compiled and linked |
+| `OpenWheelsXboxGame` | Compiled and linked |
+| `OpenWheelsXboxProbe` | Compiled and linked |
 | Game XEX | Produced; 13,553,664 bytes |
-| Probe XEX | Produced; 950,272 bytes |
+| Probe XEX | Produced; 958,464 bytes |
+| Standard CI unit tests | Passed |
+| Standard CI headless build and smoke tests | Passed |
 | Emulator boot / gameplay | Not tested |
 | Real Xbox 360 hardware | Not tested |
 
-The workflow checked that both XEX files were non-empty and recorded these
+The Xbox workflow verified both XEX outputs were non-empty and recorded these
 SHA-256 hashes:
 
-- Game: `afba9b5cfd382ee2e0f322f3a7b180d0d3dd4d6e36e196f1e051d42164750c2b`
-- Probe: `6ec4b81517acca6b05ed3ba35bd58a48b51b94dcc926305c9adab2026700a058`
+- Game: `d2943635cf75f607a0a807f247935184a319ffd44031be72f91d5214f8fc4df2`
+- Probe: `10952119c49f279b4a9e059e818357b0098650af48b80777d8fdc0248d97a1fe`
 
 Both files were uploaded in the
-[openwheels-xbox360-xex artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48579887705/artifacts/16423061418).
-I downloaded that artifact and confirmed both files have an `XEX2` header;
-the system `file` utility identifies each as a Microsoft Xbox 360 executable.
-This verifies the built artifacts and their container identification, not
-whether the game starts or renders correctly on a console.
+[openwheels-xbox360-xex artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48587869383/artifacts/16425039068).
+I downloaded and extracted the ZIP, confirmed it contains exactly those two
+non-empty XEX files, independently reproduced both SHA-256 hashes, and used
+the system `file` utility to identify each as a Microsoft Xbox 360 executable.
+This verifies the produced build artifacts and their container format; it does
+not establish that the game boots or renders correctly on a console.
 
-The same head's [standard CI run](https://github.com/radmanplays/OpenWheels/actions/runs/48579887663)
-passed its unit tests and headless smoke tests. The full Xbox build log also
-reports that Xenia's static instruction scan skips 142 instructions and that
-results through those functions are unreliable. This is a scan warning, not
-an emulator boot result. Neither Xenia nor real-hardware gameplay has been
-confirmed.
-
+The same head's [standard CI run](https://github.com/radmanplays/OpenWheels/actions/runs/48587869380)
+passed both jobs: unit tests and the headless game build/smoke tests. The Xbox
+build log also reports that Xenia's static instruction scan skips 144
+instructions and that analysis through those functions is unreliable. This
+is a scan warning, not an emulator boot result. Neither Xenia nor
+real-hardware gameplay has been confirmed.
 
 ## Targets and outputs
 
