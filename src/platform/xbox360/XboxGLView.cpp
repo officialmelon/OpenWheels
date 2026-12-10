@@ -27,6 +27,7 @@ constexpr uint32_t kExitButtonChord =
 
 GLViewXSDK::GLViewXSDK()
     : _shouldClose(false)
+    , _fatalError(false)
     , _frameReady(false)
     , _frameAddress(0)
     , _frameWidth(1280)
@@ -134,6 +135,7 @@ void GLViewXSDK::pollEvents()
         xsdk_log_write(
             "OpenWheels: Xenos present begin failed: 0x%08X",
             static_cast<unsigned>(status));
+        _fatalError = true;
         _shouldClose = true;
         return;
     }
