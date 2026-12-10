@@ -77,11 +77,16 @@ void NetLoop::shutdown() {
     // The worker is stopped, so no thread can access these ownership lists.
     // Releasing them here closes any listener/channel sockets before XAM
     // storage is unmounted and the process tears down.
+    std::vector<std::shared_ptr<Pollable>> pollables;
+    std::vector<std::shared_ptr<Pollable>> added;
     {
         std::lock_guard<std::mutex> lock(_mutex);
-        _pollables.clear();
-        _added.clear();
+        pollables.swap(_pollables);
+        added.swap(_added);
     }
+    // Let pollable destructors close their sockets without holding _mutex.
+    pollables.clear();
+    added.clear();
     {
         std::lock_guard<std::mutex> lock(_postMutex);
         _posted.clear();
