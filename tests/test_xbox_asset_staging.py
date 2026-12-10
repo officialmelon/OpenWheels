@@ -14,7 +14,9 @@ import sys
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from unittest.mock import patch\n\nfrom tools.prepare_xbox_assets import generate_runtime_tables, stage_assets
+from unittest.mock import patch
+
+from tools.prepare_xbox_assets import generate_runtime_tables, stage_assets
 
 
 def write_test_wav(path: Path) -> None:
@@ -84,7 +86,9 @@ class XboxAssetStagingTests(unittest.TestCase):
             root = Path(temporary)
             with self.assertRaisesRegex(FileNotFoundError, "game library does not exist"):
                 generate_runtime_tables(root / "missing.so", root / "assets")
-\n    def test_rejects_destination_inside_source(self) -> None:
+
+
+    def test_rejects_destination_inside_source(self) -> None
         with tempfile.TemporaryDirectory(prefix="ow-xbox-assets-") as temporary:
             source = Path(temporary) / "source"
             source.mkdir()
