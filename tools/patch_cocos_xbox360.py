@@ -934,16 +934,24 @@ def patch_network(cocos: Path) -> None:
     network_sources = network_cmake.read_text(encoding="utf-8")
     network_sources = replace_once(
         network_sources,
+        "else()\n"
+        "    set(COCOS_NETWORK_SRC\n"
         "        network/HttpClient.cpp\n"
         "        network/SocketIO.cpp\n"
         "        network/WebSocket.cpp\n"
         "        network/CCDownloader.cpp\n"
         "        network/CCDownloader-curl.cpp\n"
-        "        network/Uri.cpp\n",
+        "        network/Uri.cpp\n"
+        "        )\n"
+        "endif()\n",
+        "else()\n"
+        "    set(COCOS_NETWORK_SRC\n"
         "        network/HttpClient.cpp\n"
         "        network/CCDownloader.cpp\n"
         "        network/CCDownloader-curl.cpp\n"
-        "        network/Uri.cpp\n",
+        "        network/Uri.cpp\n"
+        "        )\n"
+        "endif()\n",
         "Xbox Cocos HTTP-only network module",
     )
     network_cmake.write_text(network_sources, encoding="utf-8")
