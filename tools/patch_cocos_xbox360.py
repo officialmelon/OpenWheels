@@ -1582,6 +1582,40 @@ def patch_engine_platform(cocos: Path) -> None:
     )
     ui_cmake.write_text(source, encoding="utf-8")
 
+    # Cocos' stock stub factory returns nullptr. Its EditBox initializer
+    # dereferences that pointer, so reject native text-entry widgets cleanly
+    # until an Xbox IME/keyboard implementation is available.
+    ui_editbox = cocos / "cocos/ui/UIEditBox/UIEditBox.cpp"
+    source = ui_editbox.read_text(encoding="utf-8")
+    source = wrap_xbox_function(
+        source,
+        "bool EditBox::initWithSizeAndBackgroundSprite(const Size& size, Scale9Sprite* normalSprite, Scale9Sprite* pressedSprite, Scale9Sprite* disabledSprite)\\n{\\n",
+        "bool EditBox::initWithSizeAndBackgroundSprite(const Size& size,\\n",
+        "    (void)size;\\n"
+        "    (void)normalSprite;\\n"
+        "    (void)pressedSprite;\\n"
+        "    (void)disabledSprite;\\n"
+        "    return false;\\n",
+        "Xbox EditBox background-sprite initializer",
+    )
+    source = wrap_xbox_function(
+        source,
+        "bool EditBox::initWithSizeAndTexture(const Size& size,\\n"
+        "                                     const std::string& normalImage,\\n"
+        "                                     const std::string& pressedImage /* = \\"\\" */,\\n"
+        "                                     const std::string& disabledImage /* = \\"\\" */,\\n"
+        "                                     TextureResType texType /* = TextureResType::LOCAL */)\\n{\\n",
+        "void EditBox::initRenderer()\\n{\\n",
+        "    (void)size;\\n"
+        "    (void)normalImage;\\n"
+        "    (void)pressedImage;\\n"
+        "    (void)disabledImage;\\n"
+        "    (void)texType;\\n"
+        "    return false;\\n",
+        "Xbox EditBox texture initializer",
+    )
+    ui_editbox.write_text(source, encoding="utf-8")
+
     audio_cmake = cocos / "cocos/audio/CMakeLists.txt"
     source = audio_cmake.read_text(encoding="utf-8")
     audio_linux_branches = (
