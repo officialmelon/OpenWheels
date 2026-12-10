@@ -59,6 +59,22 @@ if(NOT EXISTS "${OW_COCOS_ROOT}/CMakeLists.txt")
 endif()
 set(OW_XBOX360 ON)
 
+# Keep Cocos class layout and feature gates identical in the engine, game,
+# audio adapter and GLView/FileUtils objects. OpenWheels uses its own Box2D
+# implementation; Cocos' built-in Chipmunk/3D/NavMesh physics is not used.
+set(OW_COCOS_ABI_DEFINITIONS
+    LINUX=1
+    OW_XBOX360=1
+    OW_PLATFORM_XBOX360=1
+    CC_ENABLE_SCRIPT_BINDING=0
+    CC_USE_TIFF=0
+    CC_USE_WEBP=0
+    CC_USE_PHYSICS=0
+    CC_USE_3D_PHYSICS=0
+    CC_USE_NAVMESH=0
+    CC_ENABLE_BULLET_INTEGRATION=0
+)
+
 # Build all third-party dependencies with the PowerPC compiler. The upstream
 # Cocos v3-deps bundle contains desktop/ARM archives only and is never linked
 # into an XSDK image.
@@ -143,7 +159,7 @@ set(BUILD_JS_LIBS OFF CACHE BOOL "Do not build JS bindings for Xbox" FORCE)
 set(BUILD_EDITOR_COCOSBUILDER OFF CACHE BOOL "Do not build unused CocosBuilder tools" FORCE)
 set(BUILD_EDITOR_COCOSTUDIO OFF CACHE BOOL "Do not build unused CocosStudio tools" FORCE)
 set(BUILD_EDITOR_SPINE OFF CACHE BOOL "Do not build unused Cocos Spine tools" FORCE)
-set(BUILD_EXTENSIONS OFF CACHE BOOL "Do not build unused Cocos extension modules" FORCE)
+set(BUILD_EXTENSIONS ON CACHE BOOL "Build Cocos GUI extensions used by OpenWheels" FORCE)
 add_subdirectory("${OW_COCOS_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/cocos-engine")
 # The patched Linux GL header is declaration-only. Active rendering is routed
 # through OpenWheelsXboxRenderer; never link GLEW/OpenGL/X11 on the console.
@@ -167,12 +183,7 @@ target_include_directories(cocos2d BEFORE PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/SDL-xenon/include"
 )
 target_compile_definitions(cocos2d PRIVATE
-    OW_XBOX360=1
-    OW_PLATFORM_XBOX360=1
-    LINUX=1
-    CC_ENABLE_SCRIPT_BINDING=0
-    CC_USE_TIFF=0
-    CC_USE_WEBP=0
+    ${OW_COCOS_ABI_DEFINITIONS}
 )
 # Cocos' own target uses the plain target_link_libraries signature.
 target_link_libraries(cocos2d
@@ -333,9 +344,7 @@ target_include_directories(OpenWheelsXboxAudio PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/SDL-xenon/include"
 )
 target_compile_definitions(OpenWheelsXboxAudio PRIVATE
-    LINUX=1
-    OW_XBOX360=1
-    OW_PLATFORM_XBOX360=1
+    ${OW_COCOS_ABI_DEFINITIONS}
 )
 target_compile_options(OpenWheelsXboxAudio PRIVATE
     -Wall
@@ -407,9 +416,7 @@ target_include_directories(OpenWheelsXboxGameCore PRIVATE
     ${OW_XBOX_GAME_INCLUDE_DIRS}
 )
 target_compile_definitions(OpenWheelsXboxGameCore PRIVATE
-    LINUX=1
-    OW_XBOX360=1
-    OW_PLATFORM_XBOX360=1
+    ${OW_COCOS_ABI_DEFINITIONS}
 )
 target_link_libraries(OpenWheelsXboxGameCore PRIVATE FAudio-static OpenWheelsBox2D zlibstatic)
 target_compile_options(OpenWheelsXboxGameCore PRIVATE
@@ -439,9 +446,7 @@ target_include_directories(OpenWheelsXboxCocosPlatform PRIVATE
     "${OW_COCOS_ROOT}/external"
 )
 target_compile_definitions(OpenWheelsXboxCocosPlatform PRIVATE
-    LINUX=1
-    OW_XBOX360=1
-    OW_PLATFORM_XBOX360=1
+    ${OW_COCOS_ABI_DEFINITIONS}
 )
 target_compile_options(OpenWheelsXboxCocosPlatform PRIVATE
     -ffp-contract=off
