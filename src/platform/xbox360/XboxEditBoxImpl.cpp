@@ -23,14 +23,18 @@ void applyEditBoxLimits(std::string& text, int maxLength, EditBox::InputMode inp
     } else if (inputMode == EditBox::InputMode::DECIMAL) {
         bool decimalSeen = false;
         bool signSeen = false;
+        bool valueStarted = false;
         text.erase(std::remove_if(text.begin(), text.end(), [&](unsigned char ch) {
-            if (ch >= '0' && ch <= '9')
-                return false;
-            if (ch == '.' && !decimalSeen) {
-                decimalSeen = true;
+            if (ch >= '0' && ch <= '9') {
+                valueStarted = true;
                 return false;
             }
-            if (ch == '-' && !signSeen) {
+            if (ch == '.' && !decimalSeen) {
+                decimalSeen = true;
+                valueStarted = true;
+                return false;
+            }
+            if (ch == '-' && !signSeen && !valueStarted) {
                 signSeen = true;
                 return false;
             }
