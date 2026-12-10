@@ -880,6 +880,9 @@ void SearchField::insertText(const char* text, size_t len) {
     // the owner). The search already runs as you type, so it just closes the keyboard.
     if (in.find('\n') != std::string::npos) {
         if (GLView* view = Director::getInstance()->getOpenGLView()) view->setIMEKeyboardState(false);
+#if defined(OW_XBOX360)
+        detachWithIME();
+#endif
     }
     in.erase(std::remove_if(in.begin(), in.end(), [](char c) { return c == '\n' || c == '\r' || c == '\t'; }),
              in.end());
