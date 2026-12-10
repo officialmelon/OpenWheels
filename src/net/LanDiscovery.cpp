@@ -115,6 +115,10 @@ public:
     void finish() {
         std::lock_guard<std::mutex> lock(_mutex);
         _finished = true;
+        closeSocket(_shared);
+        closeSocket(_sender);
+        _shared = kInvalidSocket;
+        _sender = kInvalidSocket;
     }
 
     void collect(std::vector<SocketHandle>& read, std::vector<SocketHandle>&) override {
@@ -397,7 +401,8 @@ void LanDiscovery::announce(const std::string& name, const std::string& device, 
 }
 
 void LanDiscovery::stop() {
-    _worker->stopAnnouncing();
+    if (_worker)
+        _worker->finish();
 }
 
 int LanDiscovery::addObserver(PeersCallback callback) {
