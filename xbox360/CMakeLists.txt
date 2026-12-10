@@ -314,6 +314,9 @@ target_compile_options(OpenWheelsXboxPlatformAdapters PRIVATE
     -Wall
     -Wextra
     -Werror
+    # GCC diagnoses Cocos 3.17's legacy Vector<T>() spelling under its
+    # C++20 compatibility warning even with this target compiled as C++14.
+    -Wno-error=template-id-cdtor
     -ffp-contract=off
     -fno-fast-math
 )
