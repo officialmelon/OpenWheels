@@ -174,12 +174,12 @@ private:
                 setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&on), sizeof(on));
                 setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof(on));
                 sockaddr_in a = makeAddress(0, kDiscoveryPort);
-                if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0) {
+                if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0 &&
+                    setNonBlocking(s)) {
 #if !defined(OW_PLATFORM_XBOX360)
                     int loop = 1;   // DWORD on Windows, int accepted on Linux
                     setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<const char*>(&loop), sizeof(loop));
 #endif
-                    setNonBlocking(s);
                     _shared = s;
                     _joined.clear();
                 } else {
@@ -193,15 +193,18 @@ private:
                 int on = 1;
                 setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof(on));
                 sockaddr_in a = makeAddress(0, 0);
-                bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a));
+                if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0 &&
+                    setNonBlocking(s)) {
 #if !defined(OW_PLATFORM_XBOX360)
-                int loop = 1;   // DWORD on Windows, int accepted on Linux
-                setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<const char*>(&loop), sizeof(loop));
-                int ttl = 1;
-                setsockopt(s, IPPROTO_IP, IP_MULTICAST_TTL, reinterpret_cast<const char*>(&ttl), sizeof(ttl));
+                    int loop = 1;   // DWORD on Windows, int accepted on Linux
+                    setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<const char*>(&loop), sizeof(loop));
+                    int ttl = 1;
+                    setsockopt(s, IPPROTO_IP, IP_MULTICAST_TTL, reinterpret_cast<const char*>(&ttl), sizeof(ttl));
 #endif
-                setNonBlocking(s);
-                _sender = s;
+                    _sender = s;
+                } else {
+                    closeSocket(s);
+                }
             }
         }
     }
