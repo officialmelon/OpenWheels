@@ -928,6 +928,23 @@ def patch_camera(cocos: Path) -> None:
 
 
 
+def patch_network(cocos: Path) -> None:
+    """Enable Cocos downloads with certificate-verified XSDK libcurl."""
+    downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
+    source = downloader.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "            curl_easy_setopt(handle, CURLOPT_URL, task.requestURL.c_str());\\n",
+        "            curl_easy_setopt(handle, CURLOPT_URL, task.requestURL.c_str());\\n"
+        "            // XSDK has no system CA store: use the title's shipped roots.\\n"
+        "            curl_easy_setopt(handle, CURLOPT_SSL_VERIFYPEER, 1L);\\n"
+        "            curl_easy_setopt(handle, CURLOPT_SSL_VERIFYHOST, 2L);\\n"
+        "            curl_easy_setopt(handle, CURLOPT_CAINFO, \\"game:/assets/cacert.pem\\");\\n",
+        "Xbox Cocos downloader verified TLS",
+    )
+    downloader.write_text(source, encoding="utf-8")
+
+
 def patch_clipping_rectangle(cocos: Path) -> None:
     """Route Cocos clipping-node teardown to native Xenos scissor state."""
     header_path = cocos / "cocos/2d/CCClippingRectangleNode.h"
@@ -1004,6 +1021,7 @@ def patch_clipping_rectangle(cocos: Path) -> None:
     source_path.write_text(source, encoding="utf-8")
 
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
+    network_downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
     source = ui_layout.read_text(encoding="utf-8")
     source = replace_once(
         source,
@@ -1521,8 +1539,8 @@ def patch_engine_platform(cocos: Path) -> None:
         encoding="utf-8",
     )
 
-    # The game is 2D and uses its own socket layer. Do not compile desktop
-    # X11/GTK, 3D, VR, navigation-mesh or HTTP/curl services into the console.
+    # The game is 2D and uses its own LAN socket layer. Add Cocos HTTP and
+    # download services here; xbox360/CMakeLists links their XSDK curl/TLS backend.
     cocos_modules = cocos / "cocos/CMakeLists.txt"
     source = cocos_modules.read_text(encoding="utf-8")
     all_modules = (
@@ -1552,6 +1570,7 @@ def patch_engine_platform(cocos: Path) -> None:
         "    include(base/CMakeLists.txt)\n"
         "    include(deprecated/CMakeLists.txt)\n"
         "    include(ui/CMakeLists.txt)\n"
+        "    include(network/CMakeLists.txt)\n"
         "    include(audio/CMakeLists.txt)\n"
         "else()\n"
         + all_modules +
@@ -1764,12 +1783,15 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v2"
-    previous_marker = cocos / ".openwheels-xbox360-patched-v1"
+    marker = cocos / ".openwheels-xbox360-patched-v3"
+    previous_markers = (
+        cocos / ".openwheels-xbox360-patched-v1",
+        cocos / ".openwheels-xbox360-patched-v2",
+    )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v2 already applied")
+        print("Cocos XSDK/Xenos patch v3 already applied")
         return
-    if previous_marker.is_file():
+    if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
             "Cocos has an older OpenWheels Xbox patch; run tools/fetch_engine.sh --force "
             "to replace the patched checkout before applying this version"
@@ -1789,7 +1811,7 @@ def main() -> None:
     clipping_rectangle = cocos / "cocos/2d/CCClippingRectangleNode.cpp"
     clipping_rectangle_header = cocos / "cocos/2d/CCClippingRectangleNode.h"
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
-    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout)
+    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout, network_downloader)
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
@@ -1814,8 +1836,9 @@ def main() -> None:
     patch_render_targets(cocos)
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v2\\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, Cocos 2D camera, engine platform, capability, view, director and audio patches")
+    patch_network(cocos)
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v3\\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
