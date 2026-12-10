@@ -79,12 +79,8 @@ protected:
 
 bool installFileUtils()
 {
-    if (!storage::isMounted())
-    {
-        xsdk_log_write("OpenWheels: cannot install FileUtils before the save drive is mounted");
-        return false;
-    }
-
+    // XboxSaveStore supplies either the mounted save package path or a
+    // title-local fallback when persistent storage is unavailable.
     XboxFileUtils* fileUtils = new XboxFileUtils();
     if (!fileUtils->init())
     {
@@ -97,7 +93,7 @@ bool installFileUtils()
     // deletes any platform default instance it may already have created.
     cocos2d::FileUtils::setDelegate(fileUtils);
     xsdk_log_write(
-        "OpenWheels: FileUtils roots game:/assets/ and save:/OpenWheels/");
+        "OpenWheels: FileUtils roots game:/assets/ and %s", storage::writablePath());
     return true;
 }
 
