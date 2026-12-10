@@ -4,9 +4,9 @@
 #include <cmath>
 #include <new>
 #include <string>
-#include <vector>
 
 #include "base/CCIMEDispatcher.h"
+#include "XboxTextInput.h"
 
 #include "platform/xbox360/XboxRenderer.h"
 
@@ -22,101 +22,7 @@ constexpr uint32_t kPresentWaitMilliseconds = 5000;
 constexpr uint32_t kExitButtonChord =
     INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_START | INPUT_GAMEPAD_GUIDE;
 
-std::vector<uint16_t> utf8ToUtf16(const std::string& input, size_t maxChars)
-{
-    std::vector<uint16_t> output;
-    output.reserve(std::min(input.size(), maxChars));
-    for (size_t i = 0; i < input.size() && output.size() + 1 < maxChars;) {
-        const uint8_t first = static_cast<uint8_t>(input[i]);
-        uint32_t codepoint = 0xFFFDu;
-        size_t count = 1;
-        if (first < 0x80u) {
-            codepoint = first;
-        } else if ((first & 0xE0u) == 0xC0u && i + 1 < input.size() &&
-                   (static_cast<uint8_t>(input[i + 1]) & 0xC0u) == 0x80u) {
-            codepoint = ((first & 0x1Fu) << 6) |
-                        (static_cast<uint8_t>(input[i + 1]) & 0x3Fu);
-            count = 2;
-            if (codepoint < 0x80u) codepoint = 0xFFFDu;
-        } else if ((first & 0xF0u) == 0xE0u && i + 2 < input.size() &&
-                   (static_cast<uint8_t>(input[i + 1]) & 0xC0u) == 0x80u &&
-                   (static_cast<uint8_t>(input[i + 2]) & 0xC0u) == 0x80u) {
-            codepoint = ((first & 0x0Fu) << 12) |
-                        ((static_cast<uint8_t>(input[i + 1]) & 0x3Fu) << 6) |
-                        (static_cast<uint8_t>(input[i + 2]) & 0x3Fu);
-            count = 3;
-            if (codepoint < 0x800u || (codepoint >= 0xD800u && codepoint <= 0xDFFFu))
-                codepoint = 0xFFFDu;
-        } else if ((first & 0xF8u) == 0xF0u && i + 3 < input.size() &&
-                   (static_cast<uint8_t>(input[i + 1]) & 0xC0u) == 0x80u &&
-                   (static_cast<uint8_t>(input[i + 2]) & 0xC0u) == 0x80u &&
-                   (static_cast<uint8_t>(input[i + 3]) & 0xC0u) == 0x80u) {
-            codepoint = ((first & 0x07u) << 18) |
-                        ((static_cast<uint8_t>(input[i + 1]) & 0x3Fu) << 12) |
-                        ((static_cast<uint8_t>(input[i + 2]) & 0x3Fu) << 6) |
-                        (static_cast<uint8_t>(input[i + 3]) & 0x3Fu);
-            count = 4;
-            if (codepoint < 0x10000u || codepoint > 0x10FFFFu)
-                codepoint = 0xFFFDu;
-        }
-        i += count;
-        if (codepoint <= 0xFFFFu) {
-            output.push_back(static_cast<uint16_t>(codepoint));
-        } else {
-            codepoint -= 0x10000u;
-            if (output.size() + 2 >= maxChars)
-                break;
-            output.push_back(static_cast<uint16_t>(0xD800u + (codepoint >> 10)));
-            output.push_back(static_cast<uint16_t>(0xDC00u + (codepoint & 0x3FFu)));
-        }
-    }
-    output.push_back(0);
-    return output;
-}
 
-void appendUtf8(std::string& output, uint32_t codepoint)
-{
-    if (codepoint <= 0x7Fu) {
-        output.push_back(static_cast<char>(codepoint));
-    } else if (codepoint <= 0x7FFu) {
-        output.push_back(static_cast<char>(0xC0u | (codepoint >> 6)));
-        output.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
-    } else if (codepoint <= 0xFFFFu) {
-        output.push_back(static_cast<char>(0xE0u | (codepoint >> 12)));
-        output.push_back(static_cast<char>(0x80u | ((codepoint >> 6) & 0x3Fu)));
-        output.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
-    } else {
-        output.push_back(static_cast<char>(0xF0u | (codepoint >> 18)));
-        output.push_back(static_cast<char>(0x80u | ((codepoint >> 12) & 0x3Fu)));
-        output.push_back(static_cast<char>(0x80u | ((codepoint >> 6) & 0x3Fu)));
-        output.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
-    }
-}
-
-std::string utf16ToUtf8(const uint16_t* input, size_t maxChars)
-{
-    std::string output;
-    for (size_t i = 0; i < maxChars && input[i] != 0; ++i) {
-        uint32_t codepoint = input[i];
-        if (codepoint >= 0xD800u && codepoint <= 0xDBFFu &&
-            i + 1 < maxChars && input[i + 1] >= 0xDC00u && input[i + 1] <= 0xDFFFu) {
-            codepoint = 0x10000u + ((codepoint - 0xD800u) << 10) +
-                        (input[++i] - 0xDC00u);
-        } else if (codepoint >= 0xD800u && codepoint <= 0xDFFFu) {
-            codepoint = 0xFFFDu;
-        }
-        appendUtf8(output, codepoint);
-    }
-    return output;
-}
-
-const uint16_t kKeyboardTitle[] = {
-    'O', 'p', 'e', 'n', 'W', 'h', 'e', 'e', 'l', 's', 0
-};
-const uint16_t kKeyboardDescription[] = {
-    'E', 'n', 't', 'e', 'r', ' ', 't', 'e', 'x', 't', ' ', 'f', 'o', 'r', ' ',
-    't', 'h', 'e', ' ', 'g', 'a', 'm', 'e', 0
-};
 }
 
 GLViewXSDK::GLViewXSDK()
@@ -177,33 +83,11 @@ void GLViewXSDK::setIMEKeyboardState(bool open)
     if (dispatcher == nullptr || !dispatcher->isAnyDelegateAttachedWithIME())
         return;
 
-    constexpr size_t kKeyboardChars = 256;
-    const std::vector<uint16_t> initial =
-        utf8ToUtf16(dispatcher->getContentText(), kKeyboardChars);
-    uint16_t defaultText[kKeyboardChars] = {};
-    std::copy(initial.begin(), initial.end(), defaultText);
-    uint16_t text[kKeyboardChars] = {};
-
-    uint32_t userIndex = XSDK_XAM_USER_NONE;
-    char gamertag[XSDK_XAM_GAMERTAG_BYTES] = {};
-    (void)xsdk_xam_signed_in_user(&userIndex, gamertag);
-
-    XAM_OVERLAPPED overlapped = {};
-    xsdk_xam_prepare(&overlapped);
-    uint32_t result = xsdk_xam_keyboard(
-        userIndex, kKeyboardTitle, kKeyboardDescription, defaultText,
-        text, static_cast<uint32_t>(kKeyboardChars), &overlapped);
-    result = xsdk_xam_returned(&overlapped, result);
-    while (result == ERROR_IO_PENDING || result == ERROR_IO_INCOMPLETE)
-        result = xsdk_xam_wait(&overlapped, 1000, nullptr);
-
-    if (result != ERROR_SUCCESS) {
-        xsdk_log_write("OpenWheels Xbox: on-screen keyboard failed: 0x%08X",
-                       static_cast<unsigned>(result));
+    std::string entered = dispatcher->getContentText();
+    if (!openwheels::xbox360::input::showOnScreenKeyboard(
+            "OpenWheels", "Enter text for the game", entered))
         return;
-    }
 
-    const std::string entered = utf16ToUtf8(text, kKeyboardChars);
     // XAM returns the complete edited value; replace the delegate's previous
     // value instead of appending the same prefix a second time.
     for (size_t i = 0; i < 256 && !dispatcher->getContentText().empty(); ++i)
