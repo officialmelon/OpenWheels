@@ -17,7 +17,7 @@ SoundList::SoundList()
     std::string data = cocos2d::FileUtils::getInstance()->getStringFromFile("soundlist.tsv");
     if (data.empty())
     {
-        cocos2d::log("SoundList: soundlist.tsv missing - run the build (tools/re/extract_soundlist.py)");
+        cocos2d::log("SoundList: soundlist.tsv missing - stage assets with tools/prepare_xbox_assets.py --game-lib");
         return;
     }
 
