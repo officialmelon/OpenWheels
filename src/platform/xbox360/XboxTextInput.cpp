@@ -146,9 +146,11 @@ bool showOnScreenKeyboard(const char* title, const char* description, std::strin
         }
     }
 
-    if (status != ERROR_SUCCESS) {
-        xsdk_log_write("OpenWheels Xbox: on-screen keyboard failed: 0x%08X",
-                       static_cast<unsigned>(status));
+    if (status != ERROR_SUCCESS || overlapped.extended_error != ERROR_SUCCESS) {
+        xsdk_log_write(
+            "OpenWheels Xbox: on-screen keyboard ended with status 0x%08X, extended error 0x%08X",
+            static_cast<unsigned>(status),
+            static_cast<unsigned>(overlapped.extended_error));
         return false;
     }
 
