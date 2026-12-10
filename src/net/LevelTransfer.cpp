@@ -1,5 +1,8 @@
 // NET (PC addition): level transfer between nearby players, see LevelTransfer.h.
 #include "net/LevelTransfer.h"
+#if defined(OW_PLATFORM_XBOX360)
+#include "xsdk/log.h"
+#endif
 
 #include <algorithm>
 #include <cstdlib>
@@ -179,7 +182,18 @@ void LevelTransfer::start() {
                                [this](const std::shared_ptr<Channel>& channel) { accept(channel); });
     if (_listener) {
         log("net: listening for levels on TCP %u", static_cast<unsigned>(_listener->port()));
-        LanDiscovery::getInstance()->announce(playerName(), deviceName(), _listener->port(), {kLevelsService, race::kRaceService});  // NET: + ghost race
+#if defined(OW_PLATFORM_XBOX360)
+        xsdk_log_write("OpenWheelsXbox: creating LAN discovery instance");
+#endif
+        LanDiscovery* discovery = LanDiscovery::getInstance();
+#if defined(OW_PLATFORM_XBOX360)
+        xsdk_log_write("OpenWheelsXbox: LAN discovery instance constructed");
+#endif
+        discovery->announce(playerName(), deviceName(), _listener->port(),
+                            {kLevelsService, race::kRaceService});  // NET: + ghost race
+#if defined(OW_PLATFORM_XBOX360)
+        xsdk_log_write("OpenWheelsXbox: LAN discovery announce returned");
+#endif
     } else {
         log("net: no free TCP port in %u..%u, receiving levels is off", static_cast<unsigned>(kTransferPort),
             static_cast<unsigned>(kTransferPort + kTransferPortCount - 1));
