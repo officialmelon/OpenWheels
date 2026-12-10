@@ -24,11 +24,12 @@ constexpr char kFallbackWritableDirectoryWithSlash[] = "game:/userdata/";
 
 XsdkSave g_save = {};
 bool g_mounted = false;
-std::string g_writablePath = kFallbackWritableDirectoryWithSlash;
+std::string g_writablePath;
 
 void useFallbackWritablePath()
 {
-    g_writablePath = kFallbackWritableDirectoryWithSlash;
+    // Never report a path as writable until both creation and validation succeed.
+    g_writablePath.clear();
     if (mkdir(kFallbackWritableDirectory, 0777) != 0 && errno != EEXIST)
     {
         xsdk_log_write(
