@@ -35,6 +35,7 @@ public:
 
     void nativeOpenKeyboard() override
     {
+        editBoxEditingDidBegin();
         std::string text = getText() ? getText() : "";
         const bool accepted = openwheels::xbox360::input::showOnScreenKeyboard(
             "OpenWheels", "Enter text for the game", text);
