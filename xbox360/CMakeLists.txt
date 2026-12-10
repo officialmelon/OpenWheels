@@ -177,8 +177,8 @@ set(BUILD_TESTING OFF CACHE BOOL "Disable curl tests" FORCE)
 set(BUILD_EXAMPLES OFF CACHE BOOL "Disable curl examples" FORCE)
 set(CURL_DISABLE_INSTALL ON CACHE BOOL "Do not install libcurl from the title build" FORCE)
 set(CURL_USE_MBEDTLS ON CACHE BOOL "Use the XSDK Mbed TLS backend" FORCE)
-set(CURL_USE_CMAKECONFIG OFF CACHE BOOL "Use the explicit in-tree Mbed TLS targets" FORCE)
-set(CURL_USE_PKGCONFIG OFF CACHE BOOL "Do not use host pkg-config while cross-compiling" FORCE)
+# Keep the XSDK curl preset's CMake-package discovery enabled. Mbed TLS's
+# exported targets carry its exact configuration (including MBEDTLS_USER_CONFIG_FILE).
 add_subdirectory("${OW_CURL_XENON_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/curl-xenon")
 if(NOT TARGET CURL::libcurl)
     message(FATAL_ERROR "The XSDK libcurl target was not created")
