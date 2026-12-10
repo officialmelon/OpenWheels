@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Stage a user's OpenWheels assets for the XSDK Xbox audio backend.
 
-The Xenon FAudio build decodes Ogg Vorbis. Original game code may request MP3
-music paths, so this tool transcodes those files to same-stem OGG files. The
-Xbox FileUtils adapter maps missing .mp3 paths to the staged .ogg counterpart.
-Other assets are copied without modification. No game assets are bundled in
-the repository.
+The Xenon FAudio build decodes mono/stereo Ogg Vorbis. This tool transcodes
+common source audio formats to same-stem OGG files; the Xbox FileUtils adapter
+maps original audio paths to those staged files. Other assets are copied
+without modification. No game assets are bundled in the repository.
 """
 from __future__ import annotations
 
@@ -14,6 +13,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+
+AUDIO_SOURCE_EXTENSIONS = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".wma"}
 
 
 def stage_assets(source: Path, destination: Path, ffmpeg: str) -> tuple[int, int]:
@@ -37,7 +39,7 @@ def stage_assets(source: Path, destination: Path, ffmpeg: str) -> tuple[int, int
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
 
-        if item.suffix.lower() == ".mp3":
+        if item.suffix.lower() in AUDIO_SOURCE_EXTENSIONS:
             ogg_target = target.with_suffix(".ogg")
             command = [
                 ffmpeg,
@@ -47,6 +49,8 @@ def stage_assets(source: Path, destination: Path, ffmpeg: str) -> tuple[int, int
                 "-y",
                 "-i", str(item),
                 "-vn",
+                # The Xbox FAudio path currently decodes mono/stereo Vorbis.
+                "-ac", "2",
                 "-c:a", "libvorbis",
                 "-q:a", "5",
                 str(ogg_target),
@@ -83,7 +87,7 @@ def main() -> int:
         print(f"asset staging failed: {exc}", file=sys.stderr)
         return 2
 
-    print(f"staged {copied} files and converted {converted} MP3 tracks to OGG")
+    print(f"staged {copied} files and converted {converted} audio files to OGG")
     return 0
 
 
