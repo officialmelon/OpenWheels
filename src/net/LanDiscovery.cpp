@@ -25,6 +25,10 @@
 #include <mutex>
 #include <random>
 #include <set>
+
+#if defined(OW_PLATFORM_XBOX360)
+#include "xsdk/kernel.h"
+#endif
 #include <sstream>
 
 #include "net/NetLoop.h"
@@ -62,11 +66,20 @@ std::string oneLine(std::string s) {
 }
 
 std::string randomId() {
+    uint64_t value = 0;
+#if defined(OW_PLATFORM_XBOX360)
+    // Do not depend on libstdc++'s std::random_device backend on Xenon. Its
+    // availability depends on how the cross toolchain configured entropy
+    // access. XSDK exposes the console kernel's cryptographic RNG directly.
+    XeCryptRandom(&value, static_cast<uint32_t>(sizeof(value)));
+#else
     std::random_device rd;
     std::mt19937_64 gen((static_cast<uint64_t>(rd()) << 32) ^ rd() ^
                         static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    value = gen();
+#endif
     char buf[17];
-    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(gen()));
+    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(value));
     return buf;
 }
 
