@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <sys/stat.h>
+#include <string>
 
 #include "xsdk/log.h"
 #include "xsdk/xam.h"
@@ -18,9 +19,37 @@ constexpr char kSaveDrive[] = "save";
 constexpr char kSavePackage[] = "OpenWheelsData";
 constexpr char kWritableDirectory[] = "save:/OpenWheels";
 constexpr char kWritableDirectoryWithSlash[] = "save:/OpenWheels/";
+constexpr char kFallbackWritableDirectory[] = "game:/userdata";
+constexpr char kFallbackWritableDirectoryWithSlash[] = "game:/userdata/";
 
 XsdkSave g_save = {};
 bool g_mounted = false;
+std::string g_writablePath = kFallbackWritableDirectoryWithSlash;
+
+void useFallbackWritablePath()
+{
+    g_writablePath = kFallbackWritableDirectory;
+    if (mkdir(kFallbackWritableDirectory, 0777) != 0 && errno != EEXIST)
+    {
+        xsdk_log_write(
+            "OpenWheels: fallback writable directory unavailable: %s (errno %d)",
+            kFallbackWritableDirectory,
+            errno);
+        return;
+    }
+
+    struct stat info = {};
+    if (stat(kFallbackWritableDirectory, &info) != 0 || !S_ISDIR(info.st_mode))
+    {
+        xsdk_log_write(
+            "OpenWheels: fallback path is not a directory: %s",
+            kFallbackWritableDirectory);
+        return;
+    }
+    g_writablePath = kFallbackWritableDirectoryWithSlash;
+    xsdk_log_write("OpenWheels: using title-local fallback storage at %s",
+                   g_writablePath.c_str());
+}
 
 // UTF-16 display name shown by the Xbox dashboard.
 const uint16_t kDashboardName[] = {
@@ -61,6 +90,7 @@ bool mount()
         // open. A failed open is not a mounted package and must not be passed
         // to xsdk_save_unmount() during AppDelegate teardown.
         std::memset(&g_save, 0, sizeof(g_save));
+        useFallbackWritablePath();
         return false;
     }
 
@@ -71,6 +101,7 @@ bool mount()
             kWritableDirectory,
             errno);
         (void)unmount();
+        useFallbackWritablePath();
         return false;
     }
 
@@ -81,10 +112,12 @@ bool mount()
             "OpenWheels: save directory is not available: %s",
             kWritableDirectory);
         (void)unmount();
+        useFallbackWritablePath();
         return false;
     }
 
     g_mounted = true;
+    g_writablePath = kWritableDirectoryWithSlash;
     xsdk_log_write(
         "OpenWheels: mounted title save package (disposition %u)",
         static_cast<unsigned>(g_save.disposition));
@@ -102,6 +135,7 @@ bool unmount()
     const uint32_t flushResult = g_save.flush_result;
     g_mounted = false;
     std::memset(&g_save, 0, sizeof(g_save));
+    useFallbackWritablePath();
 
     if (result != ERROR_SUCCESS || flushResult != ERROR_SUCCESS)
     {
@@ -123,7 +157,7 @@ bool isMounted()
 
 const char* writablePath()
 {
-    return kWritableDirectoryWithSlash;
+    return g_writablePath.c_str();
 }
 
 } // namespace storage
