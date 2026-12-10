@@ -92,7 +92,8 @@ Scene* MainMenu::createScene(MenuMode mode, Node* unused)
         break;
     case MenuModeLevelSelect:
         layer = MainMenu::create(true);
-        layer->showLevelSelectMenu(true, false);
+        if (layer != nullptr)
+            layer->showLevelSelectMenu(true, false);
         break;
     default:
         return scene;
