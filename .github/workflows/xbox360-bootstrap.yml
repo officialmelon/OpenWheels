@@ -67,6 +67,7 @@ jobs:
           repository: xenosworks/mbedtls-xenon
           ref: 591b04adbec4bc5582649601f4407506a610162b
           path: thirdparty/mbedtls-xenon
+          submodules: recursive
 
       - name: Check out libcurl for XSDK HTTP/HTTPS
         uses: actions/checkout@v4
