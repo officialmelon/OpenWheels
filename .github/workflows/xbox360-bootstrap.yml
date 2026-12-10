@@ -47,7 +47,9 @@ concurrency:
 jobs:
   build:
     name: Build the xsdk C++ toolchain, Cocos engine and OpenWheels game
-    runs-on: ubuntu-latest
+    # Pin a known-good runner image: ubuntu-latest moved to 26.04, whose
+    # image currently omits Ubuntu apt sources required by the XSDK toolchain.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - name: Check out OpenWheels
