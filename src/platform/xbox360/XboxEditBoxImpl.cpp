@@ -95,8 +95,9 @@ public:
         if (!started) {
             editBoxEditingDidEnd(initial, EditBoxDelegate::EditBoxEndAction::UNKNOWN);
         }
-
+    }
 };
+
 
 EditBoxImpl* __createSystemEditBox(EditBox* editBox)
 {
