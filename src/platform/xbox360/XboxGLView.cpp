@@ -76,8 +76,10 @@ bool GLViewXSDK::isOpenGLReady()
 
 void GLViewXSDK::setIMEKeyboardState(bool open)
 {
-    if (!open)
+    if (!open) {
+        openwheels::xbox360::input::cancelOnScreenKeyboard();
         return;
+    }
 
     IMEDispatcher* dispatcher = IMEDispatcher::sharedDispatcher();
     if (dispatcher == nullptr || !dispatcher->isAnyDelegateAttachedWithIME())
