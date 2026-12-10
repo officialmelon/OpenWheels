@@ -150,6 +150,10 @@ bool beginOnScreenKeyboard(
     std::copy(initial.begin(), initial.end(), pending.defaultText.begin());
     pending.completion = std::move(completion);
 
+    uint32_t userIndex = XSDK_XAM_USER_NONE;
+    char gamertag[XSDK_XAM_GAMERTAG_BYTES] = {};
+    (void)xsdk_xam_signed_in_user(&userIndex, gamertag);
+
     xsdk_xam_prepare(&pending.overlapped);
     uint32_t status = xsdk_xam_keyboard(
         userIndex, pending.title.data(), pending.description.data(),
