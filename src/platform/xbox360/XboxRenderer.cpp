@@ -396,13 +396,24 @@ bool beginRenderTarget(TextureId texture, bool clearsColor)
     if (!record.used || !record.renderTarget) return false;
     const uint32_t width = record.texture.width, height = record.texture.height;
     const uint32_t tiles = xsdk_gpu_target_tiles(width, height);
-    if (tiles == 0 || tiles > XSDK_EDRAM_TILES / 2u) return false;
+    const uint32_t parentTiles = xsdk_gpu_target_tiles(g_currentTarget.width, g_currentTarget.height);
+    // The presentation target is unplaced: XSDK allocates its depth at tile 0
+    // and its colour immediately after it. Allocate this target after both
+    // parent surfaces, with its own colour and depth ranges non-overlapping.
+    if (tiles == 0 || parentTiles == 0 || parentTiles > XSDK_EDRAM_TILES / 2u)
+        return false;
+    const uint32_t colorTile = parentTiles * 2u;
+    const uint32_t depthTile = colorTile + tiles;
+    if (depthTile > XSDK_EDRAM_TILES || tiles > XSDK_EDRAM_TILES - depthTile) {
+        xsdk_log_write("OpenWheels: Xenos render target does not fit alongside the presentation surface");
+        return false;
+    }
     g_parentTarget = g_currentTarget;
     g_renderTargetActive = true;
-    xsdk_gpu_set_target_at(width, height, 0, tiles);
+    xsdk_gpu_set_target_at(width, height, colorTile, depthTile);
     std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
     g_currentTarget.valid = true; g_currentTarget.width = width; g_currentTarget.height = height;
-    g_currentTarget.colorTile = 0; g_currentTarget.depthTile = tiles; g_currentTarget.texture = texture;
+    g_currentTarget.colorTile = colorTile; g_currentTarget.depthTile = depthTile; g_currentTarget.texture = texture;
     g_currentTarget.viewportWidth = static_cast<float>(width); g_currentTarget.viewportHeight = static_cast<float>(height);
     g_currentTarget.scissorWidth = width; g_currentTarget.scissorHeight = height;
     xsdk_gpu_set_viewport(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f);
