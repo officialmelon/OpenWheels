@@ -21,7 +21,13 @@ public:
     {
         // All user-provided game data is copied beside the XEX under assets/.
         _defaultResRootPath = "game:/assets/";
-        _writablePath = storage::writablePath();
+        const std::string writablePath = storage::writablePath();
+        if (writablePath.empty()) {
+            xsdk_log_write(
+                "OpenWheels: no writable save or fallback directory is available");
+            return false;
+        }
+        _writablePath = writablePath;
         return cocos2d::FileUtils::init();
     }
 
