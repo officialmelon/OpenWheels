@@ -251,7 +251,7 @@ target_include_directories(OpenWheelsXboxBlowfish
 )
 
 # Compile the controller provider against the same input abstraction used by the game.
-# It is an object-only target until the Cocos/XSDK platform runtime is brought together.
+# The resulting object is linked into OpenWheelsXboxGame and the probe.
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
 )
@@ -261,7 +261,7 @@ target_sources(OpenWheelsXboxPlatformAdapters PRIVATE
 
 # The Xenos renderer and Cocos command bridge are one reusable static library.
 # Its shader header is generated for this target and is shared by the diagnostic
-# probe and the eventual full Cocos application.
+# probe and the complete Cocos game executable.
 add_library(OpenWheelsXboxRenderer STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxRenderer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxCocosRendererBridge.cpp"
@@ -321,9 +321,8 @@ target_compile_options(OpenWheelsXboxPlatformAdapters PRIVATE
     -fno-fast-math
 )
 
-# Keep the XAM save adapter separate from the gamepad core: the probe links
-# storage for its mount/flush smoke check, while gameplay input remains an
-# object-only compile check until the Cocos application is linked.
+# Keep the XAM save adapter separate from the gamepad core. Both objects are
+# included in the full game; the probe links storage for its mount/flush check.
 add_library(OpenWheelsXboxStorage OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxSaveStore.cpp"
 )
@@ -366,10 +365,9 @@ target_compile_options(OpenWheelsXboxAudio PRIVATE
 )
 target_link_libraries(OpenWheelsXboxAudio PRIVATE FAudio-static)
 
-# Compile the application entry, Cocos view, custom DrawNode and Xbox storage
-# adapter against the same 3.17.2 headers. This is still an object-level
-# integration target until the remaining Cocos subsystems and audio backend
-# are ported and linked together.
+# Compile the application entry and complete platform-neutral game/editor
+# source tree against Cocos 3.17.2. The final executable links this object
+# library with the Xbox renderer, platform adapters, audio, storage and Cocos.
 # Compile the complete platform-neutral OpenWheels source tree, not only
 # selected smoke-test translation units. Platform-specific desktop/mobile
 # entry points are excluded; the Xbox adapters are compiled in their dedicated
