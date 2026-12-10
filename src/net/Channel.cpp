@@ -110,9 +110,11 @@ std::shared_ptr<Channel> Channel::connect(uint32_t ip, uint16_t port, double con
             SocketHandle s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
             if (s == kInvalidSocket) {
                 channel->fail(lastErrorText());
+            } else if (!setNonBlocking(s)) {
+                closeSocket(s);
+                channel->fail("could not make socket nonblocking (" + lastErrorText() + ")");
             } else {
                 suppressSigPipe(s);
-                setNonBlocking(s);
                 setNoDelay(s);
                 sockaddr_in a = makeAddress(ip, port);
                 channel->_socket = s;
@@ -350,7 +352,10 @@ std::shared_ptr<Listener> Listener::open(uint16_t firstPort, int tries, AcceptCa
             closeSocket(s);
             continue;
         }
-        setNonBlocking(s);
+        if (!setNonBlocking(s)) {
+            closeSocket(s);
+            continue;
+        }
         std::shared_ptr<Listener> listener(new Listener());
         listener->_socket = s;
         listener->_port = port;
@@ -388,8 +393,11 @@ void Listener::process(double now) {
         SockLen len = sizeof(a);
         SocketHandle s = accept(_socket, reinterpret_cast<sockaddr*>(&a), &len);
         if (s == kInvalidSocket) break;
+        if (!setNonBlocking(s)) {
+            closeSocket(s);
+            continue;
+        }
         suppressSigPipe(s);
-        setNonBlocking(s);
         setNoDelay(s);
         std::shared_ptr<Channel> channel(new Channel());
         channel->_socket = s;
