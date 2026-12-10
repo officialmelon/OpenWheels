@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "xsdk/kernel.h"
+#include "xsdk/log.h"
 #include "xsdk/xam.h"
 
 namespace openwheels {
