@@ -29,6 +29,7 @@ const XsdkVertexElement kTexturedVertexLayout[] = {
 };
 struct TextureRecord {
     bool used;
+    bool renderTarget;
     bool minLinear;
     bool magLinear;
     TextureAddressMode addressU;
@@ -86,6 +87,26 @@ float g_mvp[16] = {
 };
 uint32_t g_staging[kVertexBufferBytes / sizeof(uint32_t)] = {};
 TextureRecord g_textures[kTextureSlots] = {};
+struct RenderTargetState {
+    bool valid;
+    bool presentation;
+    uint32_t width;
+    uint32_t height;
+    uint32_t colorTile;
+    uint32_t depthTile;
+    TextureId texture;
+    float viewportX;
+    float viewportY;
+    float viewportWidth;
+    float viewportHeight;
+    uint32_t scissorX;
+    uint32_t scissorY;
+    uint32_t scissorWidth;
+    uint32_t scissorHeight;
+};
+RenderTargetState g_currentTarget = {};
+RenderTargetState g_parentTarget = {};
+bool g_renderTargetActive = false;
 
 bool waitForFence(uint32_t& fence)
 {
@@ -167,6 +188,9 @@ void freeResources()
     xsdk_shader_free(&g_solidVertexShader);
     g_drawBufferAcquired = false;
     g_currentDrawBuffer = kDrawBufferCount - 1;
+    std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
+    std::memset(&g_parentTarget, 0, sizeof(g_parentTarget));
+    g_renderTargetActive = false;
     g_initialized = false;
 }
 
@@ -315,10 +339,110 @@ void setMvp(const float matrix[16])
 
 void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
 {
-    if (!g_initialized)
-        return;
-    // A zero-area rectangle is useful for fully clipped draws.
+    if (!g_initialized) return;
+    if (g_currentTarget.valid) {
+        g_currentTarget.scissorX = x; g_currentTarget.scissorY = y;
+        g_currentTarget.scissorWidth = width; g_currentTarget.scissorHeight = height;
+    }
     xsdk_gpu_set_scissor(x, y, width, height);
+}
+
+bool setPresentationTarget(uint32_t width, uint32_t height)
+{
+    if (!g_initialized || width == 0 || height == 0 || g_renderTargetActive || !waitForAllDraws()) return false;
+    xsdk_gpu_set_target(width, height);
+    std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
+    g_currentTarget.valid = true; g_currentTarget.presentation = true;
+    g_currentTarget.width = width; g_currentTarget.height = height;
+    g_currentTarget.viewportWidth = static_cast<float>(width); g_currentTarget.viewportHeight = static_cast<float>(height);
+    g_currentTarget.scissorWidth = width; g_currentTarget.scissorHeight = height;
+    xsdk_gpu_set_viewport(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f);
+    xsdk_gpu_set_scissor(0, 0, width, height);
+    return true;
+}
+
+void setViewport(float x, float y, float width, float height)
+{
+    if (!g_initialized || !g_currentTarget.valid || width <= 0.0f || height <= 0.0f) return;
+    g_currentTarget.viewportX = x; g_currentTarget.viewportY = y;
+    g_currentTarget.viewportWidth = width; g_currentTarget.viewportHeight = height;
+    xsdk_gpu_set_viewport(x, y, width, height, 0.0f, 1.0f);
+}
+
+bool registerRenderTarget(TextureId texture)
+{
+    if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots || !waitForAllDraws()) return false;
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used || record.texture.format != XSDK_FORMAT_R8G8B8A8 ||
+        record.texture.width < 8 || record.texture.height < 8 ||
+        record.texture.width > 1280 || record.texture.height > 720) return false;
+    const uint32_t tiles = xsdk_gpu_target_tiles(record.texture.width, record.texture.height);
+    if (tiles == 0 || tiles > XSDK_EDRAM_TILES / 2u) return false;
+    xsdk_texture_base_at_corner(&record.texture);
+    record.renderTarget = true;
+    return true;
+}
+
+bool beginRenderTarget(TextureId texture, bool clearsColor)
+{
+    // The port's callers use beginWithClear(); preserving prior contents or
+    // drawing an uncleared target is not implemented by this initial path.
+    if (!g_initialized || !clearsColor || !g_currentTarget.valid || !g_currentTarget.presentation ||
+        g_renderTargetActive || texture == kInvalidTexture || texture > kTextureSlots || !waitForAllDraws()) return false;
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used || !record.renderTarget) return false;
+    const uint32_t width = record.texture.width, height = record.texture.height;
+    const uint32_t tiles = xsdk_gpu_target_tiles(width, height);
+    if (tiles == 0 || tiles > XSDK_EDRAM_TILES / 2u) return false;
+    g_parentTarget = g_currentTarget;
+    g_renderTargetActive = true;
+    xsdk_gpu_set_target_at(width, height, 0, tiles);
+    std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
+    g_currentTarget.valid = true; g_currentTarget.width = width; g_currentTarget.height = height;
+    g_currentTarget.colorTile = 0; g_currentTarget.depthTile = tiles; g_currentTarget.texture = texture;
+    g_currentTarget.viewportWidth = static_cast<float>(width); g_currentTarget.viewportHeight = static_cast<float>(height);
+    g_currentTarget.scissorWidth = width; g_currentTarget.scissorHeight = height;
+    xsdk_gpu_set_viewport(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f);
+    xsdk_gpu_set_scissor(0, 0, width, height);
+    return true;
+}
+
+bool clearRenderTarget(TextureId texture, float red, float green, float blue, float alpha)
+{
+    if (!g_initialized || !g_renderTargetActive || !g_currentTarget.valid || g_currentTarget.texture != texture ||
+        texture == kInvalidTexture || texture > kTextureSlots || !waitForAllDraws()) return false;
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used || !record.renderTarget) return false;
+    const auto channel = [](float value) -> uint32_t {
+        if (!(value > 0.0f)) return 0;
+        if (value >= 1.0f) return 255;
+        return static_cast<uint32_t>(value * 255.0f + 0.5f);
+    };
+    const uint32_t clearArgb = (channel(alpha) << 24) | (channel(red) << 16) | (channel(green) << 8) | channel(blue);
+    xsdk_gpu_resolve_texture(&record.texture, clearArgb);
+    // A resolve clears/undoes the active eDRAM target; bind it again before drawing.
+    xsdk_gpu_set_target_at(g_currentTarget.width, g_currentTarget.height, g_currentTarget.colorTile, g_currentTarget.depthTile);
+    xsdk_gpu_set_viewport(g_currentTarget.viewportX, g_currentTarget.viewportY, g_currentTarget.viewportWidth, g_currentTarget.viewportHeight, 0.0f, 1.0f);
+    xsdk_gpu_set_scissor(g_currentTarget.scissorX, g_currentTarget.scissorY, g_currentTarget.scissorWidth, g_currentTarget.scissorHeight);
+    return true;
+}
+
+bool endRenderTarget(TextureId texture)
+{
+    if (!g_initialized || !g_renderTargetActive || !g_currentTarget.valid || g_currentTarget.texture != texture ||
+        texture == kInvalidTexture || texture > kTextureSlots || !waitForAllDraws()) return false;
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used || !record.renderTarget) return false;
+    xsdk_gpu_resolve_texture(&record.texture, 0x00000000u);
+    const RenderTargetState parent = g_parentTarget;
+    g_renderTargetActive = false;
+    std::memset(&g_parentTarget, 0, sizeof(g_parentTarget));
+    if (!parent.valid || !parent.presentation) { std::memset(&g_currentTarget, 0, sizeof(g_currentTarget)); return false; }
+    xsdk_gpu_set_target(parent.width, parent.height);
+    g_currentTarget = parent;
+    xsdk_gpu_set_viewport(parent.viewportX, parent.viewportY, parent.viewportWidth, parent.viewportHeight, 0.0f, 1.0f);
+    xsdk_gpu_set_scissor(parent.scissorX, parent.scissorY, parent.scissorWidth, parent.scissorHeight);
+    return true;
 }
 
 bool setTextureFiltering(TextureId texture, bool linear)
