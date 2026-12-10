@@ -90,8 +90,9 @@ RenderTexture* targetFor(Node* layer) {
 
 bool BloodCompositor::active() {
 #if defined(OW_XBOX360)
-    // The Xenos 2D renderer does not expose Cocos framebuffer objects yet.
-    // Keep the normal blood sprites, but bypass this optional offscreen blur.
+    // The Xenos bridge currently supports fixed-function colour render targets,
+    // not the custom GLSL blur program used by this optional compositor.
+    // Keep the normal blood sprites, but bypass this shader-based blur.
     return false;
 #else
     const BloodStyle s = bloodStyle();
