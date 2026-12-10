@@ -43,13 +43,21 @@ void PrivacyPolicyScene::onEnterTransitionDidFinish()
 {
     Node::onEnterTransitionDidFinish();
 
-    bool termsAccepted = UserDefault::getInstance()->getBoolForKey("terms_of_use_accepted");
+    const bool termsAccepted = UserDefault::getInstance()->getBoolForKey("terms_of_use_accepted");
+    cocos2d::log("PrivacyPolicyScene: first scene entered (terms accepted: %d)", termsAccepted ? 1 : 0);
     Settings* settings = Settings::getInstance();
     if (!termsAccepted)
     {
+        cocos2d::log("PrivacyPolicyScene: creating privacy window");
         HWWindow* window = settings->createWindow(HWWindowAppearanceAlert, this, false, false);
+        if (window == nullptr)
+        {
+            cocos2d::log("PrivacyPolicyScene: window allocation failed");
+            return;
+        }
         window->setDismissUponButtonPress(false);
         window->showPrivacyPolicyMessage();
+        cocos2d::log("PrivacyPolicyScene: privacy window setup returned");
     }
     else
     {
