@@ -37,7 +37,19 @@ std::map<std::string, BuildingTexture>& textures()
 }
 
 // Texture points per Flash px inside the render texture.
-float texScale() { return kTexZoom / Director::getInstance()->getContentScaleFactor(); }
+float texScale()
+{
+    const float requested = kTexZoom / Director::getInstance()->getContentScaleFactor();
+#if defined(OW_PLATFORM_XBOX360)
+    // The display target already occupies 1440 eDRAM tiles at 1280x720.
+    // Keep the largest (600x330 Flash px) building bitmap within the
+    // remaining colour+depth tiles; sprite scale is inversely proportional
+    // to this factor, so its final world-space dimensions do not change.
+    return std::min(requested, 0.95f);
+#else
+    return requested;
+#endif
+}
 
 // Adds a Flash symbol render to the texture at Flash (x, y) (y down; the texture is built upside
 // down so that its first row is the Flash top row, which is how sprites sample it).
