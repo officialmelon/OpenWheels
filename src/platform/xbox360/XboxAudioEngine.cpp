@@ -301,9 +301,13 @@ int AudioEngineImpl::play2d(
         return AudioEngine::INVALID_AUDIO_ID;
 
     ChannelInfo info;
-    info.id = _nextAudioId++;
-    if (_nextAudioId <= 0)
-        _nextAudioId = 1;
+    // Avoid signed overflow and never reuse an ID that is still active.
+    int audioId = _nextAudioId;
+    while (audioId <= 0 || _channels.find(audioId) != _channels.end())
+        audioId = audioId == std::numeric_limits<int>::max() ? 1 : audioId + 1;
+    _nextAudioId =
+        audioId == std::numeric_limits<int>::max() ? 1 : audioId + 1;
+    info.id = audioId;
     info.path = fileFullPath;
     info.sound = std::move(sound);
     info.loop = loop;
@@ -336,13 +340,24 @@ void AudioEngineImpl::setLoop(int audioID, bool loop)
         return;
 
     ChannelInfo& info = it->second;
+    const int id = info.id;
     const uint32_t frame = currentFrame(info);
     const bool shouldResume = info.voice && !info.paused;
     info.loop = loop;
-    if (frame >= info.sound->frames && loop)
-        (void)createVoice(info, 0, shouldResume);
-    else if (frame < info.sound->frames)
-        (void)createVoice(info, frame, shouldResume);
+
+    const bool needsRestart = frame >= info.sound->frames
+        ? loop
+        : true;
+    if (!needsRestart)
+        return;
+
+    const uint32_t restartFrame = frame >= info.sound->frames ? 0 : frame;
+    if (!createVoice(info, restartFrame, shouldResume)) {
+        CCLOGERROR("OpenWheels Xbox audio: could not recreate voice for audio ID %d", id);
+        // createVoice destroys the previous voice before creating its
+        // replacement. Remove the now-voiceless channel from Cocos as well.
+        AudioEngine::stop(id);
+    }
 }
 
 bool AudioEngineImpl::pause(int audioID)
@@ -415,8 +430,16 @@ bool AudioEngineImpl::setCurrentTime(int audioID, float time)
     const uint32_t frame = static_cast<uint32_t>(std::min<double>(
         static_cast<double>(time) * info.sound->sampleRate,
         static_cast<double>(info.sound->frames - 1)));
+    const int id = info.id;
     const bool shouldResume = info.voice && !info.paused;
-    return createVoice(info, frame, shouldResume);
+    if (createVoice(info, frame, shouldResume))
+        return true;
+
+    CCLOGERROR("OpenWheels Xbox audio: could not seek audio ID %d", id);
+    // A failed voice replacement leaves no live FAudio voice. Do not retain
+    // an ID that update() cannot ever complete or clean up.
+    AudioEngine::stop(id);
+    return false;
 }
 
 void AudioEngineImpl::setFinishCallback(
