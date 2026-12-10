@@ -769,6 +769,12 @@ Sprite* MainMenu::addBgToNode(Node* node, int zOrder)
     Texture2D::setDefaultAlphaPixelFormat(Texture2D::PixelFormat::RGBA8888);
 
     Sprite* bg = Sprite::create("menus/menu_main_bg.png");
+    if (bg == nullptr || node == nullptr)
+    {
+        cocos2d::log("MainMenu: failed to load background or parent node");
+        Texture2D::setDefaultAlphaPixelFormat(previousFormat);
+        return nullptr;
+    }
     bg->setAnchorPoint(Vec2(0.0f, 0.0f));
     bg->setScale(visibleSize.width / bg->getTextureRect().size.width,
                  visibleSize.height / bg->getTextureRect().size.height);
