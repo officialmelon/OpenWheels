@@ -1247,6 +1247,17 @@ def patch_render_targets(cocos: Path) -> None:
 
     render_texture = cocos / "cocos/2d/CCRenderTexture.cpp"
     source = render_texture.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '#include "2d/CCRenderTexture.h"\n',
+        '#include "2d/CCRenderTexture.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include <cstdlib>\n'
+        '#include <cstring>\n'
+        '#include "platform/xbox360/XboxRenderer.h"\n'
+        '#endif\n',
+        "Xbox RenderTexture renderer include",
+    )
     render_texture_functions = [
         (
             "RenderTexture::~RenderTexture()\n{\n",
@@ -1259,25 +1270,64 @@ def patch_render_targets(cocos: Path) -> None:
         (
             "void RenderTexture::listenToBackground(EventCustom* /*event*/)\n{\n",
             "void RenderTexture::listenToForeground",
-            "    // Background resource snapshots require Xenos readback support.\n",
+            "    // Xenos target resources remain allocated while backgrounded.\n",
             "Xbox RenderTexture background",
         ),
         (
             "void RenderTexture::listenToForeground(EventCustom* /*event*/)\n{\n",
             "RenderTexture * RenderTexture::create",
-            "    // RenderTexture is unavailable until Xenos render targets exist.\n",
+            "    // Context-loss recreation is not implemented on Xbox.\n",
             "Xbox RenderTexture foreground",
         ),
         (
             "bool RenderTexture::initWithWidthAndHeight(int w, int h, Texture2D::PixelFormat format, GLuint depthStencilFormat)\n{\n",
             "void RenderTexture::setupDepthAndStencil",
-            "    (void)w;\n"
-            "    (void)h;\n"
-            "    (void)format;\n"
-            "    (void)depthStencilFormat;\n"
-            "    CCLOGERROR(\"OpenWheels Xbox: Cocos RenderTexture is unsupported without Xenos render targets\");\n"
-            "    return false;\n",
-            "Xbox RenderTexture init failure",
+            "    if (w <= 0 || h <= 0 || format != Texture2D::PixelFormat::RGBA8888 || depthStencilFormat != 0)\n"
+            "        return false;\n"
+            "    const int pixelWidth = static_cast<int>(w * CC_CONTENT_SCALE_FACTOR());\n"
+            "    const int pixelHeight = static_cast<int>(h * CC_CONTENT_SCALE_FACTOR());\n"
+            "    if (pixelWidth < 8 || pixelHeight < 8 || pixelWidth > 1280 || pixelHeight > 720)\n"
+            "        return false;\n"
+            "    const size_t dataLength = static_cast<size_t>(pixelWidth) * static_cast<size_t>(pixelHeight) * 4u;\n"
+            "    void* data = std::malloc(dataLength);\n"
+            "    if (data == nullptr) return false;\n"
+            "    std::memset(data, 0, dataLength);\n"
+            "    _texture = new (std::nothrow) Texture2D();\n"
+            "    if (_texture == nullptr || !_texture->initWithData(data, dataLength, format, pixelWidth, pixelHeight,\n"
+            "            Size(static_cast<float>(pixelWidth), static_cast<float>(pixelHeight))))\n"
+            "    {\n"
+            "        std::free(data);\n"
+            "        CC_SAFE_RELEASE(_texture);\n"
+            "        _texture = nullptr;\n"
+            "        return false;\n"
+            "    }\n"
+            "    std::free(data);\n"
+            "    if (!openwheels::xbox360::renderer::registerRenderTarget(_texture->getName()))\n"
+            "    {\n"
+            "        CC_SAFE_RELEASE(_texture);\n"
+            "        _texture = nullptr;\n"
+            "        return false;\n"
+            "    }\n"
+            "    _fullRect = _rtTextureRect = Rect(0, 0, static_cast<float>(w), static_cast<float>(h));\n"
+            "    _fullviewPort = Rect(0, 0, static_cast<float>(pixelWidth), static_cast<float>(pixelHeight));\n"
+            "    _pixelFormat = format;\n"
+            "    _depthAndStencilFormat = 0;\n"
+            "    _texture->setAntiAliasTexParameters();\n"
+            "    setSprite(Sprite::createWithTexture(_texture));\n"
+            "    if (_sprite == nullptr)\n"
+            "    {\n"
+            "        CC_SAFE_RELEASE(_texture);\n"
+            "        _texture = nullptr;\n"
+            "        return false;\n"
+            "    }\n"
+            "    _texture->release();\n"
+            "    _sprite->setFlippedY(true);\n"
+            "    _sprite->setBlendFunc(BlendFunc::ALPHA_PREMULTIPLIED);\n"
+            "    _sprite->setOpacityModifyRGB(true);\n"
+            "    _autoDraw = false;\n"
+            "    addChild(_sprite);\n"
+            "    return true;\n",
+            "Xbox RenderTexture RGBA target initialization",
         ),
         (
             "void RenderTexture::setupDepthAndStencil(int powW, int powH)\n{\n",
@@ -1287,30 +1337,10 @@ def patch_render_targets(cocos: Path) -> None:
             "Xbox RenderTexture depth stencil",
         ),
         (
-            "void RenderTexture::beginWithClear(float r, float g, float b, float a, float depthValue, int stencilValue, GLbitfield flags)\n{\n",
-            "void RenderTexture::clear(",
-            "    (void)r;\n"
-            "    (void)g;\n"
-            "    (void)b;\n"
-            "    (void)a;\n"
-            "    (void)depthValue;\n"
-            "    (void)stencilValue;\n"
-            "    (void)flags;\n",
-            "Xbox RenderTexture beginWithClear",
-        ),
-        (
             "void RenderTexture::clearStencil(int stencilValue)\n{\n",
             "void RenderTexture::visit",
             "    (void)stencilValue;\n",
-            "Xbox RenderTexture clearStencil",
-        ),
-        (
-            "void RenderTexture::visit(Renderer *renderer, const Mat4 &parentTransform, uint32_t parentFlags)\n{\n",
-            "bool RenderTexture::saveToFile",
-            "    (void)renderer;\n"
-            "    (void)parentTransform;\n"
-            "    (void)parentFlags;\n",
-            "Xbox RenderTexture visit",
+            "Xbox RenderTexture clear stencil",
         ),
         (
             "bool RenderTexture::saveToFile(const std::string& fileName, Image::Format format, bool isRGBA, std::function<void (RenderTexture*, const std::string&)> callback)\n{\n",
@@ -1320,58 +1350,79 @@ def patch_render_targets(cocos: Path) -> None:
             "    (void)isRGBA;\n"
             "    (void)callback;\n"
             "    return false;\n",
-            "Xbox RenderTexture saveToFile",
+            "Xbox RenderTexture file readback",
         ),
         (
             "Image* RenderTexture::newImage(bool flipImage)\n{\n",
             "void RenderTexture::onBegin",
             "    (void)flipImage;\n"
             "    return nullptr;\n",
-            "Xbox RenderTexture readback",
+            "Xbox RenderTexture CPU readback",
         ),
         (
             "void RenderTexture::onBegin()\n{\n",
             "void RenderTexture::onEnd",
-            "    // No framebuffer or temporary viewport is available on Xbox.\n",
-            "Xbox RenderTexture onBegin",
+            "    Director *director = Director::getInstance();\n"
+            "    _oldProjMatrix = director->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);\n"
+            "    director->loadMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION, _projectionMatrix);\n"
+            "    _oldTransMatrix = director->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_MODELVIEW);\n"
+            "    director->loadMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_MODELVIEW, _transformMatrix);\n"
+            "    if (!_keepMatrix)\n"
+            "    {\n"
+            "        director->setProjection(director->getProjection());\n"
+            "        const Size& texSize = _texture->getContentSizeInPixels();\n"
+            "        const Size size = director->getWinSizeInPixels();\n"
+            "        const float widthRatio = size.width / texSize.width;\n"
+            "        const float heightRatio = size.height / texSize.height;\n"
+            "        Mat4 orthoMatrix;\n"
+            "        Mat4::createOrthographicOffCenter(-1.0f / widthRatio, 1.0f / widthRatio,\n"
+            "            -1.0f / heightRatio, 1.0f / heightRatio, -1.0f, 1.0f, &orthoMatrix);\n"
+            "        director->multiplyMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION, orthoMatrix);\n"
+            "    }\n"
+            "    Rect viewport;\n"
+            "    viewport.size.width = _fullviewPort.size.width;\n"
+            "    viewport.size.height = _fullviewPort.size.height;\n"
+            "    const float widthRatio = viewport.size.width / _fullRect.size.width;\n"
+            "    const float heightRatio = viewport.size.height / _fullRect.size.height;\n"
+            "    viewport.origin.x = (_fullRect.origin.x - _rtTextureRect.origin.x) * widthRatio;\n"
+            "    viewport.origin.y = (_fullRect.origin.y - _rtTextureRect.origin.y) * heightRatio;\n"
+            "    if (!openwheels::xbox360::renderer::beginRenderTarget(_texture->getName(),\n"
+            "            (_clearFlags & GL_COLOR_BUFFER_BIT) != 0))\n"
+            "        CCLOGERROR(\"OpenWheels Xbox: RenderTexture requires a colour clear at begin\");\n"
+            "    openwheels::xbox360::renderer::setViewport(viewport.origin.x, viewport.origin.y,\n"
+            "        viewport.size.width, viewport.size.height);\n",
+            "Xbox RenderTexture begin target",
         ),
         (
             "void RenderTexture::onEnd()\n{\n",
             "void RenderTexture::onClear",
-            "    // No framebuffer or viewport state was changed.\n",
-            "Xbox RenderTexture onEnd",
+            "    Director *director = Director::getInstance();\n"
+            "    if (!openwheels::xbox360::renderer::endRenderTarget(_texture->getName()))\n"
+            "        CCLOGERROR(\"OpenWheels Xbox: could not resolve Xenos RenderTexture target\");\n"
+            "    director->setViewport();\n"
+            "    const auto& viewport = Camera::getDefaultViewport();\n"
+            "    openwheels::xbox360::renderer::setViewport(viewport._left, viewport._bottom,\n"
+            "        viewport._width, viewport._height);\n"
+            "    director->loadMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION, _oldProjMatrix);\n"
+            "    director->loadMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_MODELVIEW, _oldTransMatrix);\n",
+            "Xbox RenderTexture end target",
         ),
         (
             "void RenderTexture::onClear()\n{\n",
             "void RenderTexture::onClearDepth",
-            "    // RenderTexture creation is disabled on Xbox.\n",
-            "Xbox RenderTexture onClear",
+            "    if ((_clearFlags & GL_COLOR_BUFFER_BIT) == 0) return;\n"
+            "    if ((_clearFlags & (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)) != 0)\n"
+            "        CCLOGERROR(\"OpenWheels Xbox: RenderTexture depth/stencil clear is unsupported\");\n"
+            "    if (!openwheels::xbox360::renderer::clearRenderTarget(_texture->getName(),\n"
+            "            _clearColor.r, _clearColor.g, _clearColor.b, _clearColor.a))\n"
+            "        CCLOGERROR(\"OpenWheels Xbox: Xenos RenderTexture colour clear failed\");\n",
+            "Xbox RenderTexture colour clear",
         ),
         (
             "void RenderTexture::onClearDepth()\n{\n",
             "void RenderTexture::draw",
-            "    // RenderTexture creation is disabled on Xbox.\n",
-            "Xbox RenderTexture onClearDepth",
-        ),
-        (
-            "void RenderTexture::draw(Renderer *renderer, const Mat4 &transform, uint32_t flags)\n{\n",
-            "void RenderTexture::begin()",
-            "    (void)renderer;\n"
-            "    (void)transform;\n"
-            "    (void)flags;\n",
-            "Xbox RenderTexture draw",
-        ),
-        (
-            "void RenderTexture::begin()\n{\n",
-            "void RenderTexture::end()",
-            "    // A missing Xenos render target must never push a Cocos render group.\n",
-            "Xbox RenderTexture begin",
-        ),
-        (
-            "void RenderTexture::end()\n{\n",
-            "NS_CC_END",
-            "    // No render group or framebuffer was opened.\n",
-            "Xbox RenderTexture end",
+            "    // Xenos render targets in this port do not include depth/stencil buffers.\n",
+            "Xbox RenderTexture clear depth",
         ),
     ]
     for signature, next_signature, body, label in render_texture_functions:
