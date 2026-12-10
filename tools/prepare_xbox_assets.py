@@ -76,9 +76,9 @@ def generate_runtime_tables(game_library: Path, destination: Path, ios_binary: P
     if not game_library.is_file():
         raise FileNotFoundError(f"game library does not exist: {game_library}")
 
-    repository_root = Path(__file__).resolve().parent
-    soundlist_script = repository_root / "tools" / "re" / "extract_soundlist.py"
-    gametext_script = repository_root / "tools" / "re" / "extract_gametext.py"
+    tools_directory = Path(__file__).resolve().parent
+    soundlist_script = tools_directory / "re" / "extract_soundlist.py"
+    gametext_script = tools_directory / "re" / "extract_gametext.py"
     destination.mkdir(parents=True, exist_ok=True)
 
     subprocess.run([
