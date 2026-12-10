@@ -1,10 +1,10 @@
 #include "XboxTextInput.h"
 
 #include <algorithm>
-#include <chrono>
+#include <array>
 #include <cstdint>
 #include <string>
-#include <thread>
+#include <utility>
 #include <vector>
 
 #include "xsdk/kernel.h"
@@ -16,6 +16,23 @@ namespace input {
 namespace {
 
 constexpr size_t kKeyboardChars = 256;
+
+struct KeyboardRequest
+{
+    bool active = false;
+    XAM_OVERLAPPED overlapped = {};
+    std::array<uint16_t, kKeyboardChars> title = {};
+    std::array<uint16_t, kKeyboardChars> description = {};
+    std::array<uint16_t, kKeyboardChars> defaultText = {};
+    std::array<uint16_t, kKeyboardChars> resultText = {};
+    KeyboardCompletion completion;
+};
+
+KeyboardRequest& request()
+{
+    static KeyboardRequest value;
+    return value;
+}
 
 std::vector<uint16_t> utf8ToUtf16(const std::string& input, size_t maxChars)
 {
@@ -107,55 +124,97 @@ std::string utf16ToUtf8(const uint16_t* input, size_t maxChars)
 
 } // namespace
 
-bool showOnScreenKeyboard(const char* title, const char* description, std::string& text)
+bool beginOnScreenKeyboard(
+    const char* title,
+    const char* description,
+    const std::string& initialText,
+    KeyboardCompletion completion)
 {
+    KeyboardRequest& pending = request();
+    if (pending.active)
+        return false;
+
     const std::vector<uint16_t> titleText =
         utf8ToUtf16(title ? title : "OpenWheels", kKeyboardChars);
     const std::vector<uint16_t> descriptionText =
         utf8ToUtf16(description ? description : "Enter text", kKeyboardChars);
-    const std::vector<uint16_t> initialText = utf8ToUtf16(text, kKeyboardChars);
+    const std::vector<uint16_t> initial =
+        utf8ToUtf16(initialText, kKeyboardChars);
 
-    uint16_t defaultText[kKeyboardChars] = {};
-    uint16_t resultText[kKeyboardChars] = {};
-    // Keep the title and description in their own terminated buffers.
-    uint16_t titleBuffer[kKeyboardChars] = {};
-    uint16_t descriptionBuffer[kKeyboardChars] = {};
-    std::copy(titleText.begin(), titleText.end(), titleBuffer);
-    std::copy(descriptionText.begin(), descriptionText.end(), descriptionBuffer);
-    std::copy(initialText.begin(), initialText.end(), defaultText);
+    pending.title.fill(0);
+    pending.description.fill(0);
+    pending.defaultText.fill(0);
+    pending.resultText.fill(0);
+    std::copy(titleText.begin(), titleText.end(), pending.title.begin());
+    std::copy(descriptionText.begin(), descriptionText.end(), pending.description.begin());
+    std::copy(initial.begin(), initial.end(), pending.defaultText.begin());
+    pending.completion = std::move(completion);
 
-    uint32_t userIndex = XSDK_XAM_USER_NONE;
-    char gamertag[XSDK_XAM_GAMERTAG_BYTES] = {};
-    (void)xsdk_xam_signed_in_user(&userIndex, gamertag);
-
-    XAM_OVERLAPPED overlapped = {};
-    xsdk_xam_prepare(&overlapped);
+    xsdk_xam_prepare(&pending.overlapped);
     uint32_t status = xsdk_xam_keyboard(
-        userIndex, titleBuffer, descriptionBuffer, defaultText,
-        resultText, static_cast<uint32_t>(kKeyboardChars), &overlapped);
-    status = xsdk_xam_returned(&overlapped, status);
-    while (status == ERROR_IO_PENDING || status == ERROR_IO_INCOMPLETE) {
-        if (overlapped.event != 0) {
-            status = xsdk_xam_wait(&overlapped, 1000, nullptr);
-        } else {
-            // If event creation failed, xsdk_xam_wait can only poll. Yield
-            // between polls while keeping the stack buffers alive for XAM.
-            status = xsdk_xam_wait(&overlapped, 0, nullptr);
-            if (status == ERROR_IO_PENDING || status == ERROR_IO_INCOMPLETE)
-                std::this_thread::sleep_for(std::chrono::milliseconds(16));
-        }
+        userIndex, pending.title.data(), pending.description.data(),
+        pending.defaultText.data(), pending.resultText.data(),
+        static_cast<uint32_t>(kKeyboardChars), &pending.overlapped);
+    status = xsdk_xam_returned(&pending.overlapped, status);
+
+    if (status == ERROR_IO_PENDING || status == ERROR_IO_INCOMPLETE) {
+        pending.active = true;
+        return true;
     }
 
-    if (status != ERROR_SUCCESS || overlapped.extended_error != ERROR_SUCCESS) {
+    const bool accepted =
+        status == ERROR_SUCCESS &&
+        pending.overlapped.extended_error == ERROR_SUCCESS;
+    const std::string result = accepted
+        ? utf16ToUtf8(pending.resultText.data(), kKeyboardChars)
+        : std::string();
+    KeyboardCompletion callback = std::move(pending.completion);
+    pending.active = false;
+    if (callback)
+        callback(accepted, result);
+    return true;
+}
+
+void pollOnScreenKeyboard()
+{
+    KeyboardRequest& pending = request();
+    if (!pending.active)
+        return;
+
+    // XAM dialogs are presented over the title; never wait here. Cocos'
+    // Application loop calls GLView::pollEvents after every presented frame.
+    const uint32_t status = xsdk_xam_wait(&pending.overlapped, 0, nullptr);
+    if (status == ERROR_IO_INCOMPLETE || status == ERROR_IO_PENDING)
+        return;
+
+    const bool accepted =
+        status == ERROR_SUCCESS &&
+        pending.overlapped.extended_error == ERROR_SUCCESS;
+    const std::string result = accepted
+        ? utf16ToUtf8(pending.resultText.data(), kKeyboardChars)
+        : std::string();
+    KeyboardCompletion callback = std::move(pending.completion);
+    pending.active = false;
+
+    if (!accepted) {
         xsdk_log_write(
             "OpenWheels Xbox: on-screen keyboard ended with status 0x%08X, extended error 0x%08X",
             static_cast<unsigned>(status),
-            static_cast<unsigned>(overlapped.extended_error));
-        return false;
+            static_cast<unsigned>(pending.overlapped.extended_error));
     }
+    if (callback)
+        callback(accepted, result);
+}
 
-    text = utf16ToUtf8(resultText, kKeyboardChars);
-    return true;
+void cancelOnScreenKeyboard()
+{
+    // Do not free or reuse the XAM buffers until its overlapped request ends.
+    request().completion = KeyboardCompletion();
+}
+
+bool isOnScreenKeyboardActive()
+{
+    return request().active;
 }
 
 } // namespace input
