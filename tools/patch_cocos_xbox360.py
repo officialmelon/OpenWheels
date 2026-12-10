@@ -930,6 +930,23 @@ def patch_camera(cocos: Path) -> None:
 
 def patch_network(cocos: Path) -> None:
     """Enable Cocos downloads with certificate-verified XSDK libcurl."""
+    network_cmake = cocos / "cocos/network/CMakeLists.txt"
+    network_sources = network_cmake.read_text(encoding="utf-8")
+    network_sources = replace_once(
+        network_sources,
+        "        network/HttpClient.cpp\n"
+        "        network/SocketIO.cpp\n"
+        "        network/WebSocket.cpp\n"
+        "        network/CCDownloader.cpp\n"
+        "        network/CCDownloader-curl.cpp\n"
+        "        network/Uri.cpp\n",
+        "        network/HttpClient.cpp\n"
+        "        network/CCDownloader.cpp\n"
+        "        network/CCDownloader-curl.cpp\n"
+        "        network/Uri.cpp\n",
+        "Xbox Cocos HTTP-only network module",
+    )
+    network_cmake.write_text(network_sources, encoding="utf-8")
     downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
     source = downloader.read_text(encoding="utf-8")
     old = (
