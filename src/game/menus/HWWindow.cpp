@@ -288,6 +288,14 @@ HWWindow::HWWindow()
 // @005c6480 (D1), @005c64c8 (D0)
 HWWindow::~HWWindow()
 {
+    // The touch listener has an explicit retain separate from the
+    // EventDispatcher's scene-graph reference. Release our ownership if a
+    // window leaves the scene without going through dismissWindow().
+    if (_touchListener != nullptr)
+    {
+        _touchListener->release();
+        _touchListener = nullptr;
+    }
 }
 
 // @005c64ec
