@@ -142,8 +142,12 @@ int walkTree(const char* path,
         return callback(path, &info, type, &walkInfo);
     }
 
-    if (!depthFirst && callback(path, &info, FTW_D, &walkInfo) != 0)
-        return 1;
+    if (!depthFirst)
+    {
+        const int callbackResult = callback(path, &info, FTW_D, &walkInfo);
+        if (callbackResult != 0)
+            return callbackResult;
+    }
 
     DIR* dir = opendir(path);
     if (dir == nullptr)
