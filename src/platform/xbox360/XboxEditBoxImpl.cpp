@@ -44,7 +44,7 @@ public:
                 editBoxEditingChanged(text);
             editBoxEditingDidEnd(text, EditBoxDelegate::EditBoxEndAction::RETURN);
         } else {
-            editBoxEditingDidEnd(text, EditBoxDelegate::EditBoxEndAction::CANCEL);
+            editBoxEditingDidEnd(text, EditBoxDelegate::EditBoxEndAction::UNKNOWN);
         }
     }
 };
