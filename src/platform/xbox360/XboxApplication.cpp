@@ -8,6 +8,7 @@
 #include "base/CCDirector.h"
 #include "audio/include/AudioEngine.h"
 #include "net/NetLevels.h"
+#include "input/Gamepad.h"
 #include "platform/CCGLView.h"
 #include "platform/CCFileUtils.h"
 
@@ -63,6 +64,7 @@ int Application::run()
         // Director::Scheduler. Do this before Director::end(): after the
         // singleton is destroyed, Director::getInstance() creates a new one.
         net::stopLevelSharing();
+        openwheels::pad::stopRumble();
         experimental::AudioEngine::end();
         director->end();
         director->mainLoop();
