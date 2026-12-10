@@ -111,8 +111,9 @@ std::shared_ptr<Channel> Channel::connect(uint32_t ip, uint16_t port, double con
             if (s == kInvalidSocket) {
                 channel->fail(lastErrorText());
             } else if (!setNonBlocking(s)) {
+                const std::string error = lastErrorText();
                 closeSocket(s);
-                channel->fail("could not make socket nonblocking (" + lastErrorText() + ")");
+                channel->fail("could not make socket nonblocking (" + error + ")");
             } else {
                 suppressSigPipe(s);
                 setNoDelay(s);
