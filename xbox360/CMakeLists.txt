@@ -161,6 +161,12 @@ set(BUILD_EDITOR_COCOSTUDIO OFF CACHE BOOL "Do not build unused CocosStudio tool
 set(BUILD_EDITOR_SPINE OFF CACHE BOOL "Do not build unused Cocos Spine tools" FORCE)
 set(BUILD_EXTENSIONS ON CACHE BOOL "Build Cocos GUI extensions used by OpenWheels" FORCE)
 add_subdirectory("${OW_COCOS_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/cocos-engine")
+# The Cocos 2D camera references these two math primitives even though the
+# game does not enable the 3D scene module. Compile only the required sources.
+target_sources(cocos2d PRIVATE
+    "${OW_COCOS_ROOT}/cocos/3d/CCFrustum.cpp"
+    "${OW_COCOS_ROOT}/cocos/3d/CCPlane.cpp"
+)
 # The patched Linux GL header is declaration-only. Active rendering is routed
 # through OpenWheelsXboxRenderer; never link GLEW/OpenGL/X11 on the console.
 target_include_directories(cocos2d BEFORE PRIVATE
@@ -248,6 +254,9 @@ target_include_directories(OpenWheelsXboxBlowfish
 # It is an object-only target until the Cocos/XSDK platform runtime is brought together.
 add_library(OpenWheelsXboxPlatformAdapters OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGamepad.cpp"
+)
+target_sources(OpenWheelsXboxPlatformAdapters PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxRuntimeCompat.cpp"
 )
 
 # The Xenos renderer and Cocos command bridge are one reusable static library.
