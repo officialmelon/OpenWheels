@@ -45,6 +45,11 @@ public:
     {
     }
 
+    ~EditBoxImplXbox() override
+    {
+        openwheels::xbox360::input::cancelOnScreenKeyboard();
+    }
+
     bool isEditing() override { return _editingMode; }
     void createNativeControl(const Rect&) override {}
     void setNativeFont(const char*, int) override {}
@@ -60,26 +65,37 @@ public:
     void setNativeVisible(bool) override {}
     void updateNativeFrame(const Rect&) override {}
     const char* getNativeDefaultFontName() override { return "Arial"; }
-    void nativeCloseKeyboard() override {}
+    void nativeCloseKeyboard() override
+    {
+        openwheels::xbox360::input::cancelOnScreenKeyboard();
+    }
     void setNativeMaxLength(int) override {}
 
     void nativeOpenKeyboard() override
     {
         editBoxEditingDidBegin();
-        std::string text = getText() ? getText() : "";
-        const bool accepted = openwheels::xbox360::input::showOnScreenKeyboard(
-            "OpenWheels", "Enter text for the game", text);
-        if (accepted)
-            applyEditBoxLimits(text, _maxLength, _editBoxInputMode);
-
-        if (accepted) {
-            if (text != getText())
-                editBoxEditingChanged(text);
-            editBoxEditingDidEnd(text, EditBoxDelegate::EditBoxEndAction::RETURN);
-        } else {
-            editBoxEditingDidEnd(text, EditBoxDelegate::EditBoxEndAction::UNKNOWN);
+        const std::string initial = getText() ? getText() : "";
+        const bool started = openwheels::xbox360::input::beginOnScreenKeyboard(
+            "OpenWheels",
+            "Enter text for the game",
+            initial,
+            [this](bool accepted, const std::string& entered) {
+                if (accepted) {
+                    std::string text = entered;
+                    applyEditBoxLimits(text, _maxLength, _editBoxInputMode);
+                    if (text != getText())
+                        editBoxEditingChanged(text);
+                    editBoxEditingDidEnd(text, EditBoxDelegate::EditBoxEndAction::RETURN);
+                } else {
+                    editBoxEditingDidEnd(
+                        getText() ? getText() : "",
+                        EditBoxDelegate::EditBoxEndAction::UNKNOWN);
+                }
+            });
+        if (!started) {
+            editBoxEditingDidEnd(initial, EditBoxDelegate::EditBoxEndAction::UNKNOWN);
         }
-    }
+
 };
 
 EditBoxImpl* __createSystemEditBox(EditBox* editBox)
