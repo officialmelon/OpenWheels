@@ -58,7 +58,7 @@ private:
         uint32_t sampleRate = 0;
         uint32_t channels = 0;
         uint32_t frames = 0;
-        std::vector<float> samples;
+        std::vector<int16_t> samples;
 
         FAudioWaveFormatEx format() const;
     };
