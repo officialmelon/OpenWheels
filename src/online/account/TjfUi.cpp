@@ -381,6 +381,9 @@ void TextInput::insertText(const char* text, size_t len) {
     std::string in(text, len);
     if (in.find('\n') != std::string::npos) {
         if (GLView* view = Director::getInstance()->getOpenGLView()) view->setIMEKeyboardState(false);
+#if defined(OW_XBOX360)
+        detachWithIME();
+#endif
         if (onSubmit) onSubmit();
     }
     std::string clean;
