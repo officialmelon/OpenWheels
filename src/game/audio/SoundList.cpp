@@ -46,7 +46,7 @@ SoundList::SoundList()
         // The original table contains 326 entries. Allow generous headroom for
         // future data, but never let a corrupt TSV request an unbounded resize.
         constexpr unsigned long kMaximumSoundEntries = 4096;
-        if (errno != 0 || end == idText.c_str() || *end != '\\0' ||
+        if (errno != 0 || end == idText.c_str() || *end != '\0' ||
             parsedId >= kMaximumSoundEntries)
         {
             cocos2d::log("SoundList: ignoring invalid sound id row");
