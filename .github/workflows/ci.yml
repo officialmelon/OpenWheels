@@ -41,6 +41,8 @@ jobs:
           python3 tests/test_button_icons.py
       - name: Python tools compile
         run: python3 -m compileall -q tools tests
+      - name: Xbox asset staging tests
+        run: python3 tests/test_xbox_asset_staging.py
 
   smoke:
     name: Smoke tests (game, headless)
