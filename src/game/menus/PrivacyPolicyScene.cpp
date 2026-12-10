@@ -61,9 +61,16 @@ void PrivacyPolicyScene::onEnterTransitionDidFinish()
     }
     else
     {
+        cocos2d::log("PrivacyPolicyScene: terms accepted; creating main menu scene");
         settings->getAdController()->init();
+        Scene* mainMenu = MainMenu::createScene(MenuModeMain, nullptr);
+        if (mainMenu == nullptr)
+        {
+            cocos2d::log("PrivacyPolicyScene: main menu scene creation failed");
+            return;
+        }
         Director::getInstance()->replaceScene(TransitionFade::create(
-            globals::ui::menuFadeTime, MainMenu::createScene(MenuModeMain, nullptr), Color3B(0, 0, 0)));
+            globals::ui::menuFadeTime, mainMenu, Color3B(0, 0, 0)));
     }
 }
 
