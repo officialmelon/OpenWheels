@@ -1,5 +1,6 @@
 #include "platform/xbox360/XboxRenderer.h"
 #include <cstring>
+#include <limits>
 #include <vector>
 #include "xsdk/gpu.h"
 #include "xsdk/log.h"
@@ -363,6 +364,17 @@ TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba
         width > (UINT32_MAX / 4u) || rowBytes < width * 4u)
         return kInvalidTexture;
 
+    // XSDK's row copier uses 32-bit y * row_bytes arithmetic. Validate the
+    // final byte it will read before allowing caller-controlled pitches.
+    const uint64_t sourceBytes =
+        static_cast<uint64_t>(height - 1u) * rowBytes +
+        static_cast<uint64_t>(width) * 4u;
+    if (sourceBytes > std::numeric_limits<uint32_t>::max() ||
+        sourceBytes > std::numeric_limits<size_t>::max()) {
+        xsdk_log_write("OpenWheels: texture source pitch overflows addressable memory");
+        return kInvalidTexture;
+    }
+
     uint32_t slot = kTextureSlots;
     for (uint32_t i = 0; i < kTextureSlots; ++i)
         if (!g_textures[i].used) { slot = i; break; }
@@ -410,6 +422,17 @@ bool updateTextureRGBA(
     if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots ||
         rgba == nullptr || width == 0 || height == 0 ||
         width > (UINT32_MAX / 4u)) {
+        return false;
+    }
+
+    // The update source has the same 32-bit pitch contract as a full upload.
+    // Check it before pointer arithmetic in either this adapter or XSDK.
+    const uint64_t sourceBytes =
+        static_cast<uint64_t>(height - 1u) * rowBytes +
+        static_cast<uint64_t>(width) * 4u;
+    if (sourceBytes > std::numeric_limits<uint32_t>::max() ||
+        sourceBytes > std::numeric_limits<size_t>::max()) {
+        xsdk_log_write("OpenWheels: texture update source pitch overflows addressable memory");
         return false;
     }
 
