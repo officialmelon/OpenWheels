@@ -2,8 +2,8 @@
 
 #include "cocos2d.h"
 
+#include <cerrno>
 #include <cstdlib>
-#include <iostream>
 #include <sstream>
 
 // @006158ec
@@ -39,14 +39,31 @@ SoundList::SoundList()
         {
             continue;
         }
-        size_t soundId = strtoul(line.substr(0, nameStart).c_str(), nullptr, 10);
+        const std::string idText = line.substr(0, nameStart);
+        char* end = nullptr;
+        errno = 0;
+        const unsigned long parsedId = std::strtoul(idText.c_str(), &end, 10);
+        // The original table contains 326 entries. Allow generous headroom for
+        // future data, but never let a corrupt TSV request an unbounded resize.
+        constexpr unsigned long kMaximumSoundEntries = 4096;
+        if (errno != 0 || end == idText.c_str() || *end != '\\0' ||
+            parsedId >= kMaximumSoundEntries)
+        {
+            cocos2d::log("SoundList: ignoring invalid sound id row");
+            continue;
+        }
+
+        const size_t soundId = static_cast<size_t>(parsedId);
         std::string soundName = line.substr(nameStart + 1, fileStart - nameStart - 1);
         std::string fileName = line.substr(fileStart + 1);
+        if (soundName.empty() || fileName.empty())
+        {
+            cocos2d::log("SoundList: ignoring empty sound name or file name at id %lu", parsedId);
+            continue;
+        }
 
         if (soundId >= _sfxArray.size())
-        {
             _sfxArray.resize(soundId + 1);
-        }
         _sfxArray[soundId] = soundName;
         _sfxDictionary[soundName] = fileName;
     }
@@ -60,9 +77,19 @@ SoundList::~SoundList()
 // @0062e7d8
 std::string SoundList::soundFileNameForId(unsigned int soundId)
 {
-    std::string fileName;
-    std::string soundName = _sfxArray[soundId];
-    fileName = _sfxDictionary[soundName];
-    std::cout << soundName << " : " << fileName << std::endl;
-    return fileName;
+    if (soundId >= _sfxArray.size())
+    {
+        cocos2d::log("SoundList: sound id %u is unavailable (table has %lu entries)",
+                     soundId, static_cast<unsigned long>(_sfxArray.size()));
+        return std::string();
+    }
+
+    const std::string& soundName = _sfxArray[soundId];
+    const auto file = _sfxDictionary.find(soundName);
+    if (soundName.empty() || file == _sfxDictionary.end())
+    {
+        cocos2d::log("SoundList: no file mapping for sound id %u", soundId);
+        return std::string();
+    }
+    return file->second;
 }
