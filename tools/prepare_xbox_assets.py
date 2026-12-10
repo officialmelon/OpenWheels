@@ -55,7 +55,10 @@ def stage_assets(source: Path, destination: Path, ffmpeg: str) -> tuple[int, int
                 "-q:a", "5",
                 str(ogg_target),
             ]
-            subprocess.run(command, check=True)
+            try:
+                subprocess.run(command, check=True)
+            except FileNotFoundError as exc:
+                raise RuntimeError(f"ffmpeg executable not found: {ffmpeg}") from exc
             converted += 1
             continue
 
@@ -81,9 +84,9 @@ def main() -> int:
         print(f"asset staging failed: {exc}", file=sys.stderr)
         return 2
     except subprocess.CalledProcessError as exc:
-        print(f"ffmpeg failed while converting an MP3 asset: {exc}", file=sys.stderr)
+        print(f"ffmpeg failed while converting an audio asset: {exc}", file=sys.stderr)
         return 3
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"asset staging failed: {exc}", file=sys.stderr)
         return 2
 
