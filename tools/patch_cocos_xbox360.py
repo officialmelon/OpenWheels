@@ -1583,56 +1583,13 @@ def patch_engine_platform(cocos: Path) -> None:
         source,
         "if(WINDOWS)\n",
         "if(OW_XBOX360)\n"
-        "    # No native text-entry dialog on Xbox; game input uses XInput.\n"
+        "    # OpenWheels supplies an XAM-backed EditBoxImpl in its platform target.\n"
         "    set(COCOS_UI_SPECIFIC_HEADER)\n"
         "    set(COCOS_UI_SPECIFIC_SRC)\n"
         "elseif(WINDOWS)\n",
         "Cocos Xbox UI backend selection",
     )
     ui_cmake.write_text(source, encoding="utf-8")
-
-    # Cocos' stock stub factory returns nullptr. Its EditBox initializer
-    # dereferences that pointer, so reject native text-entry widgets cleanly
-    # until an Xbox IME/keyboard implementation is available.
-    ui_editbox = cocos / "cocos/ui/UIEditBox/UIEditBox.cpp"
-    source = ui_editbox.read_text(encoding="utf-8")
-    source = wrap_xbox_function(
-        source,
-        """bool EditBox::initWithSizeAndBackgroundSprite(const Size& size, Scale9Sprite* normalSprite, Scale9Sprite* pressedSprite, Scale9Sprite* disabledSprite)
-{
-""",
-        """bool EditBox::initWithSizeAndBackgroundSprite(const Size& size,
-""",
-        """    (void)size;
-    (void)normalSprite;
-    (void)pressedSprite;
-    (void)disabledSprite;
-    return false;
-""",
-        "Xbox EditBox background-sprite initializer",
-    )
-    source = wrap_xbox_function(
-        source,
-        """bool EditBox::initWithSizeAndTexture(const Size& size,
-                                     const std::string& normalImage,
-                                     const std::string& pressedImage /* = "" */,
-                                     const std::string& disabledImage /* = "" */,
-                                     TextureResType texType /* = TextureResType::LOCAL */)
-{
-""",
-        """void EditBox::initRenderer()
-{
-""",
-        """    (void)size;
-    (void)normalImage;
-    (void)pressedImage;
-    (void)disabledImage;
-    (void)texType;
-    return false;
-""",
-        "Xbox EditBox texture initializer",
-    )
-    ui_editbox.write_text(source, encoding="utf-8")
 
     audio_cmake = cocos / "cocos/audio/CMakeLists.txt"
     source = audio_cmake.read_text(encoding="utf-8")
