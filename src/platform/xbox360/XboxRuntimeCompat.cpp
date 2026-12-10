@@ -5,6 +5,7 @@
 // transport is integrated; they must not silently appear successful.
 
 #include <cerrno>
+#include <cstdint>
 #include <cstring>
 #include <dirent.h>
 #include <ftw.h>
