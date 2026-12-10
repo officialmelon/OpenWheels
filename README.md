@@ -48,7 +48,7 @@ Esc to pause, R to restart, F11 for fullscreen. Controllers work too.
 
 - [Features and controls](docs/FEATURES.md)
 - [Building from source](docs/BUILDING.md) and project layout
-- [Xbox 360 port status](docs/XBOX360.md): experimental xsdk bootstrap; the game is not yet ported
+- [Xbox 360 port status](docs/XBOX360.md): experimental XSDK/Xenos game target; full build and runtime are not yet verified
 - [Documentation index](docs/README.md): how the reconstruction was done, parity, per-module notes
 - [Changelog](CHANGELOG.md)
 
