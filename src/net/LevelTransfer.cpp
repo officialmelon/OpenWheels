@@ -213,8 +213,7 @@ void LevelTransfer::shutdown() {
     _incoming.clear();
     _outgoing.clear();
 
-    LanDiscovery::getInstance()->stop();
-    NetLoop::instance()->shutdown();
+    LanDiscovery::getInstance()->shutdown();
 }
 
 uint16_t LevelTransfer::port() const {
