@@ -5,8 +5,19 @@ struct SolidVertex { float x, y, r, g, b, a; };
 struct TexturedVertex { float x, y, r, g, b, a, u, v; };
 typedef uint32_t TextureId;
 constexpr TextureId kInvalidTexture = 0;
+enum TextureAddressMode {
+    kTextureAddressClamp,
+    kTextureAddressWrap,
+    kTextureAddressMirror
+};
 bool initialize();
 bool setTextureFiltering(TextureId texture, bool linear);
+bool setTextureParameters(
+    TextureId texture,
+    bool minLinear,
+    bool magLinear,
+    TextureAddressMode addressU,
+    TextureAddressMode addressV);
 void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height);
 
 // Selects the usual Cocos/OpenGL blend factors for subsequent draws. Returns false for unsupported factors.
