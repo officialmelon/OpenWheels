@@ -14,7 +14,7 @@ import sys
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from tools.prepare_xbox_assets import stage_assets
+from unittest.mock import patch\n\nfrom tools.prepare_xbox_assets import generate_runtime_tables, stage_assets
 
 
 def write_test_wav(path: Path) -> None:
@@ -59,7 +59,32 @@ class XboxAssetStagingTests(unittest.TestCase):
             self.assertEqual(ogg.read_bytes()[:4], b"OggS")
             self.assertFalse((destination / "audio" / "impact.wav").exists())
 
-    def test_rejects_destination_inside_source(self) -> None:
+
+    def test_generates_runtime_tables_from_user_game_library(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ow-xbox-tables-") as temporary:
+            root = Path(temporary)
+            game_library = root / "libMyGame.so"
+            game_library.write_bytes(b"synthetic game library")
+            destination = root / "assets"
+
+            with patch("tools.prepare_xbox_assets.subprocess.run") as run:
+                generate_runtime_tables(game_library, destination)
+
+            self.assertEqual(run.call_count, 2)
+            sound_command = run.call_args_list[0].args[0]
+            text_command = run.call_args_list[1].args[0]
+            self.assertIn("extract_soundlist.py", sound_command[1])
+            self.assertIn(str(destination / "soundlist.tsv"), sound_command)
+            self.assertIn("extract_gametext.py", text_command[1])
+            self.assertIn(str(destination / "gametext.tsv"), text_command)
+            self.assertTrue(all(call.kwargs.get("check") for call in run.call_args_list))
+
+    def test_rejects_missing_game_library_for_runtime_tables(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ow-xbox-tables-") as temporary:
+            root = Path(temporary)
+            with self.assertRaisesRegex(FileNotFoundError, "game library does not exist"):
+                generate_runtime_tables(root / "missing.so", root / "assets")
+\n    def test_rejects_destination_inside_source(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ow-xbox-assets-") as temporary:
             source = Path(temporary) / "source"
             source.mkdir()
