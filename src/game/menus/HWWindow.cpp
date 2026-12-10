@@ -17,8 +17,10 @@ HWWindow* HWWindow::create(HWWindowAppearance appearance, HWWindowDelegate* dele
     HWWindow* window = new (std::nothrow) HWWindow();
     if (window)
     {
-        // The result of init() is not checked.
-        window->init(appearance, delegate, addCloseBtn, addMascot);
+            // Keep the node alive on partial asset failure so callers can log the
+        // missing resource instead of dereferencing an invalid sprite pointer.
+        if (!window->init(appearance, delegate, addCloseBtn, addMascot))
+            cocos2d::log("HWWindow: initialization incomplete; see resource diagnostics");
         window->autorelease();
     }
     return window;
@@ -50,15 +52,41 @@ bool HWWindow::init(HWWindowAppearance appearance, HWWindowDelegate* delegate, b
     addChild(_bgLayer, _bgZOrder);
     _bgLayer->runAction(fadeIn);
 
-    SpriteFrameCache::getInstance()->addSpriteFramesWithFile("menus/alert/menu_alert.plist");
+    SpriteFrameCache* frameCache = SpriteFrameCache::getInstance();
+    if (frameCache == nullptr)
+    {
+        cocos2d::log("HWWindow: SpriteFrameCache is unavailable");
+        return false;
+    }
+    frameCache->addSpriteFramesWithFile("menus/alert/menu_alert.plist");
+    if (frameCache->getSpriteFrameByName("window_frame.png") == nullptr)
+    {
+        cocos2d::log("HWWindow: missing menus/alert/menu_alert.plist or window_frame.png under game:/assets/");
+        return false;
+    }
 
     _windowNode = Node::create();
+    if (_windowNode == nullptr)
+    {
+        cocos2d::log("HWWindow: failed to create window node");
+        return false;
+    }
     addChild(_windowNode, _windowZOrder);
 
     _windowFrame = Sprite::createWithSpriteFrameName("window_frame.png");
+    if (_windowFrame == nullptr)
+    {
+        cocos2d::log("HWWindow: failed to instantiate window_frame.png");
+        return false;
+    }
     _windowNode->addChild(_windowFrame);
 
     _contentNode = Node::create();
+    if (_contentNode == nullptr)
+    {
+        cocos2d::log("HWWindow: failed to create content node");
+        return false;
+    }
     _windowNode->addChild(_contentNode);
 
     Vec2 center(origin.x + visibleSize.width / 2, origin.y + visibleSize.height / 2);
@@ -71,6 +99,11 @@ bool HWWindow::init(HWWindowAppearance appearance, HWWindowDelegate* delegate, b
     if (addCloseBtn)
     {
         _closeBtn = createCloseBtn(-1);
+        if (_closeBtn == nullptr)
+        {
+            cocos2d::log("HWWindow: close button assets are unavailable");
+            return false;
+        }
         _windowNode->addChild(Menu::create(_closeBtn, nullptr));
     }
 
@@ -220,6 +253,11 @@ MenuItemSprite* HWWindow::createCloseBtn(int tag)
     MenuItemImage* btn = MenuItemImage::create("", "", CC_CALLBACK_1(HWWindow::btnPressed, this));
     Sprite* normalSprite = Sprite::createWithSpriteFrameName(frameName);
     Sprite* selectedSprite = Sprite::createWithSpriteFrameName(frameName);
+    if (btn == nullptr || normalSprite == nullptr || selectedSprite == nullptr)
+    {
+        cocos2d::log("HWWindow: missing close button sprite frame %s", frameName.c_str());
+        return nullptr;
+    }
     selectedSprite->setOpacity(125);
     btn->setNormalImage(normalSprite);
     btn->setSelectedImage(selectedSprite);
@@ -358,6 +396,11 @@ float HWWindow::addHeader(std::string title)
     float y = -_titleBarHeight - _headerTopMargin;
 
     _headerLabel = Label::createWithTTF(title, "fonts/ClarendonLTStd-Bold.ttf", (float)_headerFontSize);
+    if (_headerLabel == nullptr)
+    {
+        cocos2d::log("HWWindow: failed to load fonts/ClarendonLTStd-Bold.ttf");
+        return y;
+    }
     _headerLabel->setColor(Color3B::WHITE);
     _headerLabel->setAnchorPoint(Vec2(0.5f, 1.0f));
     _headerLabel->setPosition(0.0f, y);
@@ -390,6 +433,11 @@ MenuItemSprite* HWWindow::btnWithLabel(std::string label, int color, int tag, HW
     }
 
     Label* labelNode = Label::createWithTTF(label, "fonts/ClarendonLTStd-Bold.ttf", fontSize);
+    if (labelNode == nullptr)
+    {
+        cocos2d::log("HWWindow: failed to load button label font");
+        return nullptr;
+    }
     labelNode->setColor(textColor);
     Size labelSize = labelNode->getContentSize();
     labelNode->setPosition(Vec2(width / 2, height / 2 - 7));
@@ -400,8 +448,11 @@ MenuItemSprite* HWWindow::btnWithLabel(std::string label, int color, int tag, HW
     Sprite* normalSprite = Sprite::createWithSpriteFrameName(frameName);
     Sprite* selectedSprite = nullptr;
     if (!frameName.empty())
-    {
         selectedSprite = Sprite::createWithSpriteFrameName(frameName);
+    if (normalSprite == nullptr)
+    {
+        cocos2d::log("HWWindow: missing button sprite frame %s", frameName.c_str());
+        return nullptr;
     }
 
     Rect centerRect(0.29f, 0.29f, 0.42f, 0.42f);
@@ -422,6 +473,11 @@ MenuItemSprite* HWWindow::btnWithLabel(std::string label, int color, int tag, HW
 // @005c74d0
 void HWWindow::showPrivacyPolicyMessage()
 {
+    if (_windowFrame == nullptr || _contentNode == nullptr || _windowNode == nullptr)
+    {
+        cocos2d::log("HWWindow: privacy message cannot be shown because window assets are unavailable");
+        return;
+    }
     Size frameSize = _windowFrame->getContentSize();
 
     std::string title = "Important";
@@ -432,6 +488,11 @@ void HWWindow::showPrivacyPolicyMessage()
     float y = addHeader(title);
 
     ui::Text* text = ui::Text::create(message, "fonts/Arial.ttf", (float)_textFontSize);
+    if (text == nullptr)
+    {
+        cocos2d::log("HWWindow: failed to load fonts/Arial.ttf for privacy message");
+        return;
+    }
     text->setTextAreaSize(Size(_windowSize.width - _textSideMargin * 2.0f, 0.0f));
     text->setTextHorizontalAlignment(TextHAlignment::CENTER);
     text->setAnchorPoint(Vec2(0.5f, 1.0f));
@@ -443,7 +504,17 @@ void HWWindow::showPrivacyPolicyMessage()
 
     MenuItemSprite* acceptBtn = btnWithLabel("ACCEPT", 1, 1, HWWindowButtonTypeMedium);
     MenuItemSprite* privacyPolicyBtn = btnWithLabel("Privacy Policy", 0, 0, HWWindowButtonTypeMedium);
+    if (acceptBtn == nullptr || privacyPolicyBtn == nullptr)
+    {
+        cocos2d::log("HWWindow: privacy policy button assets are unavailable");
+        return;
+    }
     Menu* menu = Menu::create(privacyPolicyBtn, acceptBtn, nullptr);
+    if (menu == nullptr)
+    {
+        cocos2d::log("HWWindow: failed to create privacy policy menu");
+        return;
+    }
 
     y = y - textHeight - acceptBtn->getContentSize().height / 2 - 100;
     menu->alignItemsHorizontallyWithPadding(50.0f);
