@@ -8,6 +8,48 @@ development, **not yet a verified playable game**.
 
 ## Current build validation
 
+Status reviewed December 10, 2026. The latest completed Xbox build is
+[run 48621622438](https://github.com/radmanplays/OpenWheels/actions/runs/48621622438),
+built from PR head
+`c3c94b1534be29248022abe3e8c830e5c54c3293`. This revision includes the
+XSDK libcurl/Mbed TLS HTTP/HTTPS integration and the LAN entropy fix.
+
+| Area | Current revision status |
+|---|---|
+| XSDK PowerPC C/C++ toolchain | Passed |
+| XSDK runtime and shader compiler | Built successfully |
+| XSDK-compatible glslang | Built successfully |
+| Cocos2d-x 3.17.2 fetch and Xbox patch | Passed |
+| Xbox CMake configuration | Passed |
+| Cocos static library | Compiled and linked |
+| `OpenWheelsXboxGame` | Compiled and linked; XEX produced |
+| `OpenWheelsXboxProbe` | Compiled and linked; XEX produced |
+| HTTP/TLS dependency configuration and link | Passed |
+| CA bundle staging | Included in workflow artifact |
+| Standard CI unit tests | Passed |
+| Standard CI headless build and smoke tests | Passed |
+| Actual HTTPS request on Xenia/hardware | Not tested |
+| Emulator boot / gameplay | Not tested |
+| Real Xbox 360 hardware | Not tested |
+
+The workflow produced these current-revision outputs:
+
+| Output | Size | SHA-256 |
+|---|---:|---|
+| `OpenWheelsXboxGame.xex` | 14,958,592 bytes | `0c41c58591abf5adc2d1fa38728d901182ae3c94aa5fd002af3678583f01b8f9` |
+| `OpenWheelsXboxProbe.xex` | 958,464 bytes | `b120110279deeaf569adca7a64b7b3b160fc8d26091f45e7a5a7754f95bd1609` |
+
+[Download current-revision Xbox XEX and CA bundle artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48621622438/artifacts/16443227323).
+The build log confirms both targets were built, both XEX files were
+non-empty, and their SHA-256 hashes were emitted. The artifact ZIP digest is
+`7a67c1ab73746ddae1254782e307bc30166087a272b2accd2bdf81fcac785949`.
+The workflow's Xenia static instruction scan warns that 156 instructions are
+skipped, so this is not an emulator boot result. The artifacts establish
+cross-build and packaging success, not playable runtime behavior.
+
+The previous baseline artifact below is retained as historical build evidence;
+it is not the current binary.
+
 Status reviewed December 10, 2026. The latest completed Xbox XEX build is
 [run 48592297447](https://github.com/radmanplays/OpenWheels/actions/runs/48592297447),
 built from source revision
