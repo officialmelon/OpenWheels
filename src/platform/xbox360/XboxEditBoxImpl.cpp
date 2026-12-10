@@ -12,8 +12,8 @@ namespace {
 void applyEditBoxLimits(std::string& text, int maxLength, EditBox::InputMode inputMode)
 {
     if (inputMode != EditBox::InputMode::ANY) {
-        text.erase(std::remove(text.begin(), text.end(), '\\r'), text.end());
-        text.erase(std::remove(text.begin(), text.end(), '\\n'), text.end());
+        text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+        text.erase(std::remove(text.begin(), text.end(), '\n'), text.end());
     }
 
     if (maxLength < 0)
