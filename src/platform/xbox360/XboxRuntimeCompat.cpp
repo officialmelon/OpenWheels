@@ -1,3 +1,4 @@
+#define _GNU_SOURCE 1
 // Xbox 360 compatibility for Cocos services not provided by XSDK.
 //
 // TCP/LAN game networking remains implemented by OpenWheels' net/ layer.
