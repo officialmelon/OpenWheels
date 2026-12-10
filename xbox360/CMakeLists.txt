@@ -442,6 +442,8 @@ target_compile_options(OpenWheelsXboxGameCore PRIVATE
 add_library(OpenWheelsXboxCocosPlatform OBJECT
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxGLView.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxFileUtils.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxTextInput.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/xbox360/XboxEditBoxImpl.cpp"
 )
 target_include_directories(OpenWheelsXboxCocosPlatform PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/cocos-shim"
