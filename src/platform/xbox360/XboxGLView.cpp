@@ -180,8 +180,9 @@ void GLViewXSDK::setIMEKeyboardState(bool open)
     constexpr size_t kKeyboardChars = 256;
     const std::vector<uint16_t> initial =
         utf8ToUtf16(dispatcher->getContentText(), kKeyboardChars);
+    uint16_t defaultText[kKeyboardChars] = {};
+    std::copy(initial.begin(), initial.end(), defaultText);
     uint16_t text[kKeyboardChars] = {};
-    std::copy(initial.begin(), initial.end(), text);
 
     uint32_t userIndex = XSDK_XAM_USER_NONE;
     char gamertag[XSDK_XAM_GAMERTAG_BYTES] = {};
@@ -190,7 +191,7 @@ void GLViewXSDK::setIMEKeyboardState(bool open)
     XAM_OVERLAPPED overlapped = {};
     xsdk_xam_prepare(&overlapped);
     uint32_t result = xsdk_xam_keyboard(
-        userIndex, kKeyboardTitle, kKeyboardDescription, text,
+        userIndex, kKeyboardTitle, kKeyboardDescription, defaultText,
         text, static_cast<uint32_t>(kKeyboardChars), &overlapped);
     result = xsdk_xam_returned(&overlapped, result);
     while (result == ERROR_IO_PENDING || result == ERROR_IO_INCOMPLETE)
@@ -221,8 +222,9 @@ void GLViewXSDK::pollEvents()
     if (_shouldClose || _frameReady)
         return;
 
+    const bool systemUiOpen = xsdk_system_ui_open();
     INPUT_STATE input = {};
-    if (XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
+    if (!systemUiOpen && XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
         (input.gamepad.buttons & kExitButtonChord) == kExitButtonChord) {
         _shouldClose = true;
         return;
