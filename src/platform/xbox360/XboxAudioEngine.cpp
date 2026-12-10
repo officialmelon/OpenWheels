@@ -250,6 +250,7 @@ bool AudioEngineImpl::createVoice(
 
     info.startFrame = startFrame;
     info.finished = false;
+    info.failed = false;
     if (startImmediately && !isSuccessful(
             FAudioSourceVoice_Start(info.voice, 0, FAUDIO_COMMIT_NOW))) {
         destroyVoice(info);
