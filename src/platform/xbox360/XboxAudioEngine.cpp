@@ -357,6 +357,7 @@ void AudioEngineImpl::setLoop(int audioID, bool loop)
         // AudioEngine::setLoop() still updates its registry iterator after
         // this method returns, so defer removing the ID until update().
         info.finished = true;
+        info.failed = true;
         info.paused = false;
     }
 }
@@ -440,6 +441,7 @@ bool AudioEngineImpl::setCurrentTime(int audioID, float time)
     // A failed voice replacement leaves no live FAudio voice. Defer channel
     // removal to update() so every Cocos wrapper call has fully unwound.
     info.finished = true;
+    info.failed = true;
     info.paused = false;
     return false;
 }
@@ -484,6 +486,7 @@ void AudioEngineImpl::update(float)
         int id;
         std::string path;
         std::function<void(int, const std::string&)> callback;
+        bool notify;
     };
     std::vector<FinishedEvent> finished;
 
@@ -492,7 +495,7 @@ void AudioEngineImpl::update(float)
         if (info.finished && !info.voice) {
             // Failed voice recreation is finalized here, outside the
             // AudioEngine wrapper that may still be updating its ID registry.
-            finished.push_back({info.id, info.path, info.callback});
+            finished.push_back({info.id, info.path, info.callback, !info.failed});
             continue;
         }
         if (!info.voice || info.paused || info.loop || info.finished)
@@ -505,12 +508,12 @@ void AudioEngineImpl::update(float)
             info.finished = true;
             // Keep the path alive across the callback: game callbacks may stop
             // this ID synchronously, erasing the ChannelInfo that owns path.
-            finished.push_back({info.id, info.path, info.callback});
+            finished.push_back({info.id, info.path, info.callback, !info.failed});
         }
     }
 
     for (const FinishedEvent& event : finished) {
-        if (event.callback)
+        if (event.notify && event.callback)
             event.callback(event.id, event.path);
 
         // Cocos AudioEngine owns a separate ID/path/profile registry. Remove
