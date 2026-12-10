@@ -88,7 +88,7 @@ class XboxAssetStagingTests(unittest.TestCase):
                 generate_runtime_tables(root / "missing.so", root / "assets")
 
 
-    def test_rejects_destination_inside_source(self) -> None
+    def test_rejects_destination_inside_source(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ow-xbox-assets-") as temporary:
             source = Path(temporary) / "source"
             source.mkdir()
