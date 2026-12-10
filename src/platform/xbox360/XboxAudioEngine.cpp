@@ -330,8 +330,12 @@ void AudioEngineImpl::setVolume(int audioID, float volume)
 
     ChannelInfo& info = it->second;
     info.volume = std::max(0.0f, std::min(1.0f, volume));
-    if (info.voice)
-        (void)FAudioVoice_SetVolume(info.voice, info.volume, FAUDIO_COMMIT_NOW);
+    if (info.voice && !isSuccessful(
+            FAudioVoice_SetVolume(info.voice, info.volume, FAUDIO_COMMIT_NOW))) {
+        info.finished = true;
+        info.failed = true;
+        info.paused = false;
+    }
 }
 
 void AudioEngineImpl::setLoop(int audioID, bool loop)
@@ -366,11 +370,16 @@ void AudioEngineImpl::setLoop(int audioID, bool loop)
 bool AudioEngineImpl::pause(int audioID)
 {
     auto it = _channels.find(audioID);
-    if (it == _channels.end() || !it->second.voice)
+    if (it == _channels.end() || !it->second.voice || it->second.finished)
         return false;
-    if (!isSuccessful(FAudioSourceVoice_Stop(it->second.voice, 0, FAUDIO_COMMIT_NOW)))
+    ChannelInfo& info = it->second;
+    if (!isSuccessful(FAudioSourceVoice_Stop(info.voice, 0, FAUDIO_COMMIT_NOW))) {
+        info.finished = true;
+        info.failed = true;
+        info.paused = false;
         return false;
-    it->second.paused = true;
+    }
+    info.paused = true;
     return true;
 }
 
@@ -379,9 +388,14 @@ bool AudioEngineImpl::resume(int audioID)
     auto it = _channels.find(audioID);
     if (it == _channels.end() || !it->second.voice || it->second.finished)
         return false;
-    if (!isSuccessful(FAudioSourceVoice_Start(it->second.voice, 0, FAUDIO_COMMIT_NOW)))
+    ChannelInfo& info = it->second;
+    if (!isSuccessful(FAudioSourceVoice_Start(info.voice, 0, FAUDIO_COMMIT_NOW))) {
+        info.finished = true;
+        info.failed = true;
+        info.paused = false;
         return false;
-    it->second.paused = false;
+    }
+    info.paused = false;
     return true;
 }
 
