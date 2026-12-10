@@ -320,9 +320,7 @@ target_include_directories(OpenWheelsXboxRenderer PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/cocos2d-x/external"
 )
 target_compile_definitions(OpenWheelsXboxRenderer PRIVATE
-    LINUX=1
-    OW_XBOX360=1
-    OW_PLATFORM_XBOX360=1
+    ${OW_COCOS_ABI_DEFINITIONS}
 )
 target_compile_options(OpenWheelsXboxRenderer PRIVATE
     -Wall
