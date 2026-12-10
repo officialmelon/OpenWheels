@@ -15,7 +15,18 @@ static const std::string kPrivacyPolicyURL = "http://totaljerkface.com/mobile_te
 Scene* PrivacyPolicyScene::createScene()
 {
     Scene* scene = Scene::create();
-    scene->addChild(PrivacyPolicyScene::create());
+    if (scene == nullptr)
+    {
+        cocos2d::log("PrivacyPolicyScene: failed to create scene");
+        return nullptr;
+    }
+    PrivacyPolicyScene* layer = PrivacyPolicyScene::create();
+    if (layer == nullptr)
+    {
+        cocos2d::log("PrivacyPolicyScene: failed to create scene layer");
+        return nullptr;
+    }
+    scene->addChild(layer);
     return scene;
 }
 
@@ -33,8 +44,15 @@ PrivacyPolicyScene::~PrivacyPolicyScene()
 bool PrivacyPolicyScene::init()
 {
     // The result of Layer::init() is ignored.
-    Layer::init();
-    addChild(LayerColor::create(Color4B::BLACK));
+    if (!Layer::init())
+        return false;
+    LayerColor* background = LayerColor::create(Color4B::BLACK);
+    if (background == nullptr)
+    {
+        cocos2d::log("PrivacyPolicyScene: failed to create background layer");
+        return false;
+    }
+    addChild(background);
     return true;
 }
 
