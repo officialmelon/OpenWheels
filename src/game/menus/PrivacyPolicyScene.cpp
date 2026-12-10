@@ -112,6 +112,12 @@ Sprite* PrivacyPolicyScene::addFillBGWithFile(std::string file)
 
     Texture2D::setDefaultAlphaPixelFormat(Texture2D::PixelFormat::RGBA8888);
     Sprite* sprite = Sprite::create(file);
+    if (sprite == nullptr)
+    {
+        cocos2d::log("PrivacyPolicyScene: failed to load background texture %s", file.c_str());
+        Texture2D::setDefaultAlphaPixelFormat(Texture2D::PixelFormat::RGBA4444);
+        return nullptr;
+    }
     sprite->setScaleX(winSize.width / sprite->getTextureRect().size.width);
     sprite->setScaleY(winSize.height / sprite->getTextureRect().size.height);
     sprite->setPosition(winSize.width * 0.5f, winSize.height * 0.5f);
