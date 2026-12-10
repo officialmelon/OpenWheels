@@ -1589,29 +1589,38 @@ def patch_engine_platform(cocos: Path) -> None:
     source = ui_editbox.read_text(encoding="utf-8")
     source = wrap_xbox_function(
         source,
-        "bool EditBox::initWithSizeAndBackgroundSprite(const Size& size, Scale9Sprite* normalSprite, Scale9Sprite* pressedSprite, Scale9Sprite* disabledSprite)\\n{\\n",
-        "bool EditBox::initWithSizeAndBackgroundSprite(const Size& size,\\n",
-        "    (void)size;\\n"
-        "    (void)normalSprite;\\n"
-        "    (void)pressedSprite;\\n"
-        "    (void)disabledSprite;\\n"
-        "    return false;\\n",
+        """bool EditBox::initWithSizeAndBackgroundSprite(const Size& size, Scale9Sprite* normalSprite, Scale9Sprite* pressedSprite, Scale9Sprite* disabledSprite)
+{
+""",
+        """bool EditBox::initWithSizeAndBackgroundSprite(const Size& size,
+""",
+        """    (void)size;
+    (void)normalSprite;
+    (void)pressedSprite;
+    (void)disabledSprite;
+    return false;
+""",
         "Xbox EditBox background-sprite initializer",
     )
     source = wrap_xbox_function(
         source,
-        "bool EditBox::initWithSizeAndTexture(const Size& size,\\n"
-        "                                     const std::string& normalImage,\\n"
-        "                                     const std::string& pressedImage /* = \\"\\" */,\\n"
-        "                                     const std::string& disabledImage /* = \\"\\" */,\\n"
-        "                                     TextureResType texType /* = TextureResType::LOCAL */)\\n{\\n",
-        "void EditBox::initRenderer()\\n{\\n",
-        "    (void)size;\\n"
-        "    (void)normalImage;\\n"
-        "    (void)pressedImage;\\n"
-        "    (void)disabledImage;\\n"
-        "    (void)texType;\\n"
-        "    return false;\\n",
+        """bool EditBox::initWithSizeAndTexture(const Size& size,
+                                     const std::string& normalImage,
+                                     const std::string& pressedImage /* = "" */,
+                                     const std::string& disabledImage /* = "" */,
+                                     TextureResType texType /* = TextureResType::LOCAL */)
+{
+""",
+        """void EditBox::initRenderer()
+{
+""",
+        """    (void)size;
+    (void)normalImage;
+    (void)pressedImage;
+    (void)disabledImage;
+    (void)texType;
+    return false;
+""",
         "Xbox EditBox texture initializer",
     )
     ui_editbox.write_text(source, encoding="utf-8")
