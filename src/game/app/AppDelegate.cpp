@@ -17,6 +17,9 @@
 #include "platform/xbox360/XboxSaveStore.h"
 #endif
 
+#if defined(OW_PLATFORM_XBOX360)
+#include "network/HttpClient.h"
+#endif
 #include "sdkbox/PluginReview.h"
 
 USING_NS_CC;
@@ -31,6 +34,7 @@ AppDelegate::~AppDelegate()
 {
     net::stopLevelSharing();  // NET (PC addition): joins the network thread
 #if defined(OW_PLATFORM_XBOX360)
+    cocos2d::network::HttpClient::destroyInstance();
     // Stop audio workers and voices while storage and FileUtils are still alive.
     experimental::AudioEngine::end();
     // UserDefault writes values synchronously here; destroy it and FileUtils
@@ -63,6 +67,12 @@ bool AppDelegate::applicationDidFinishLaunching()
         (void)openwheels::xbox360::storage::unmount();
         return false;
     }
+    // Keep HTTPS certificate and hostname verification enabled. The build
+    // ships Mozilla's public root bundle at the title asset root.
+    cocos2d::network::HttpClient::getInstance()->setSSLVerification(
+        "game:/assets/cacert.pem");
+    cocos2d::network::HttpClient::getInstance()->setTimeoutForConnect(20);
+    cocos2d::network::HttpClient::getInstance()->setTimeoutForRead(30);
 #endif
     auto director = Director::getInstance();
     auto glview = director->getOpenGLView();
