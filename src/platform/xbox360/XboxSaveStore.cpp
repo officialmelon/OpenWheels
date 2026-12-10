@@ -53,12 +53,14 @@ bool verifyWritableDirectory(const char* path)
         bool writable = file != nullptr;
         if (file != nullptr)
         {
-            if (std::fputs("OpenWheels", file) < 0 || std::fclose(file) != 0)
+            if (std::fputs("OpenWheels", file) < 0)
+                writable = false;
+            if (std::fclose(file) != 0)
                 writable = false;
         }
 
         const bool fileRemoved =
-            !writable || std::remove(probeFile.c_str()) == 0;
+            file == nullptr || std::remove(probeFile.c_str()) == 0;
         const bool directoryRemoved = rmdir(probeDirectory.c_str()) == 0;
         return writable && fileRemoved && directoryRemoved;
     }
