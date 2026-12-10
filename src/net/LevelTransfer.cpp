@@ -203,6 +203,16 @@ void LevelTransfer::shutdown() {
         _listener->close();
         _listener.reset();
     }
+
+    // Drop callbacks and channel ownership before stopping the worker. The
+    // NetLoop then releases its own pollable references and closes sockets.
+    for (auto& entry : _incoming)
+        entry.second->channel->clearHandler();
+    for (auto& entry : _outgoing)
+        entry.second->channel->clearHandler();
+    _incoming.clear();
+    _outgoing.clear();
+
     LanDiscovery::getInstance()->stop();
     NetLoop::instance()->shutdown();
 }
