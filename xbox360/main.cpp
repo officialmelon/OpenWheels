@@ -37,6 +37,8 @@ constexpr uint32_t kDemoTextureHeight = 32;
 
 openwheels::xbox360::renderer::TextureId g_demoTexture =
     openwheels::xbox360::renderer::kInvalidTexture;
+openwheels::xbox360::renderer::TextureId g_renderTargetTexture =
+    openwheels::xbox360::renderer::kInvalidTexture;
 
 bool createDemoTexture()
 {
@@ -142,6 +144,68 @@ uint32_t channelFromStick(int16_t value)
     return static_cast<uint32_t>(shifted) >> 8;
 }
 
+bool runRenderTargetCheck()
+{
+    using namespace openwheels::xbox360::renderer;
+    static uint8_t initialPixels[64 * 64 * 4] = {};
+    g_renderTargetTexture = createTextureRGBA(64, 64, initialPixels, 64 * 4);
+    if (g_renderTargetTexture == kInvalidTexture || !registerRenderTarget(g_renderTargetTexture)) {
+        xsdk_log_write("OpenWheelsXboxProbe: Xenos render target registration FAIL");
+        destroyTexture(g_renderTargetTexture);
+        g_renderTargetTexture = kInvalidTexture;
+        return false;
+    }
+
+    if (!beginRenderTarget(g_renderTargetTexture, true)) {
+        xsdk_log_write("OpenWheelsXboxProbe: Xenos render target begin FAIL");
+        destroyTexture(g_renderTargetTexture);
+        g_renderTargetTexture = kInvalidTexture;
+        return false;
+    }
+
+    const float identity[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+    const SolidVertex fill[] = {
+        { -1.0f, -1.0f, 0.10f, 0.75f, 0.25f, 1.0f },
+        { -1.0f,  1.0f, 0.10f, 0.75f, 0.25f, 1.0f },
+        {  1.0f, -1.0f, 0.10f, 0.75f, 0.25f, 1.0f },
+        {  1.0f, -1.0f, 0.10f, 0.75f, 0.25f, 1.0f },
+        { -1.0f,  1.0f, 0.10f, 0.75f, 0.25f, 1.0f },
+        {  1.0f,  1.0f, 0.10f, 0.75f, 0.25f, 1.0f },
+    };
+    setMvp(identity);
+    const bool cleared = clearRenderTarget(g_renderTargetTexture, 0.0f, 0.0f, 0.0f, 1.0f);
+    const bool blendReady = setBlendFunction(0x0001u, 0x0000u);
+    const bool drawn = cleared && blendReady && drawSolidTriangles(fill, 6);
+    (void)setBlendFunction(0x0302u, 0x0303u);
+    const bool resolved = endRenderTarget(g_renderTargetTexture);
+    if (!drawn || !resolved) {
+        xsdk_log_write("OpenWheelsXboxProbe: Xenos render target draw/resolve FAIL");
+        destroyTexture(g_renderTargetTexture);
+        g_renderTargetTexture = kInvalidTexture;
+        return false;
+    }
+    xsdk_log_write("OpenWheelsXboxProbe: Xenos colour render target PASS (64x64)");
+    return true;
+}
+
+bool drawRenderTargetPreview()
+{
+    using namespace openwheels::xbox360::renderer;
+    if (g_renderTargetTexture == kInvalidTexture) return false;
+    static const TexturedVertex quad[] = {
+        { 0.48f, -0.70f, 1,1,1,1, 0,0 },
+        { 0.48f,  0.70f, 1,1,1,1, 0,1 },
+        { 0.92f, -0.70f, 1,1,1,1, 1,0 },
+        { 0.92f, -0.70f, 1,1,1,1, 1,0 },
+        { 0.48f,  0.70f, 1,1,1,1, 0,1 },
+        { 0.92f,  0.70f, 1,1,1,1, 1,1 },
+    };
+    const float identity[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+    setMvp(identity);
+    return setBlendFunction(0x0001u, 0x0000u) &&
+        drawTexturedTriangles(g_renderTargetTexture, quad, 6);
+}
+
 uint32_t backgroundColour(const INPUT_GAMEPAD& pad)
 {
     // Follow the same stick/trigger colour mapping as xsdk's hello sample.
@@ -212,12 +276,25 @@ bool run(uint32_t width, uint32_t height)
             break;
         }
 
-        // A resolve copies the previous eDRAM frame to the front buffer and
-        // clears eDRAM to this frame's colour. The second frame is therefore
-        // the first fully initialized one, as in xsdk's hello sample.
-        xsdk_gpu_set_target(width, height);
+        // Establish renderer state for the presentation target before drawing.
+        if (!openwheels::xbox360::renderer::setPresentationTarget(width, height)) {
+            xsdk_log_write("OpenWheelsXboxProbe: presentation target bind failed");
+            frameLoopHealthy = false;
+            break;
+        }
+        // Exercise eDRAM allocation, clear, draw, resolve and texture sampling
+        // once before relying on this path from Cocos RenderTexture.
+        static bool renderTargetChecked = false;
+        if (!renderTargetChecked) {
+            if (!runRenderTargetCheck()) frameLoopHealthy = false;
+            renderTargetChecked = true;
+        }
         if (!drawDemoQuad()) {
             xsdk_log_write("OpenWheelsXboxProbe: solid triangle batch failed");
+        }
+        if (g_renderTargetTexture != kInvalidTexture && !drawRenderTargetPreview()) {
+            xsdk_log_write("OpenWheelsXboxProbe: render target preview draw failed");
+            frameLoopHealthy = false;
         }
         xsdk_text_draw(
             48, 48, 2, 0xFFFFFFFFu,
@@ -353,6 +430,7 @@ int main()
 
     xsdk_text_close();
     xsdk_present_close();
+    openwheels::xbox360::renderer::destroyTexture(g_renderTargetTexture);
     openwheels::xbox360::renderer::destroyTexture(g_demoTexture);
     openwheels::xbox360::renderer::shutdown();
 
