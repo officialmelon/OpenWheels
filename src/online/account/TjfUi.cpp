@@ -379,24 +379,37 @@ void TextInput::didDetachWithIME() {
 
 void TextInput::insertText(const char* text, size_t len) {
     std::string in(text, len);
-    if (in.find('\n') != std::string::npos) {
+    const bool submit = in.find('\n') != std::string::npos;
+    if (submit) {
         if (GLView* view = Director::getInstance()->getOpenGLView()) view->setIMEKeyboardState(false);
 #if defined(OW_XBOX360)
         detachWithIME();
 #endif
-        if (onSubmit) onSubmit();
     }
+
     std::string clean;
     for (char c : in) {
         if (c == '\n' || c == '\r' || c == '\t') continue;
         if (!_allowed.empty() && _allowed.find(c) == std::string::npos) continue;
         clean += c;
     }
-    if (clean.empty()) return;
-    if ((int)StringUtils::getCharacterCountInUTF8String(_text + clean) > _maxChars) return;
-    _text += clean;
-    refresh();
-    if (onChange) onChange();
+
+    bool changed = false;
+    if (!clean.empty() &&
+        static_cast<int>(StringUtils::getCharacterCountInUTF8String(_text + clean)) <= _maxChars) {
+        _text += clean;
+        refresh();
+        changed = true;
+    }
+
+    // Copy callbacks before invoking them: onSubmit may close the containing
+    // window and destroy this field. Submit only after the new text is stored.
+    const std::function<void()> changedCallback = onChange;
+    const std::function<void()> submitCallback = onSubmit;
+    if (changed && changedCallback)
+        changedCallback();
+    if (submit && submitCallback)
+        submitCallback();
 }
 
 void TextInput::deleteBackward() {
