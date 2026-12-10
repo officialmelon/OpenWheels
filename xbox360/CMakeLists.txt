@@ -151,6 +151,48 @@ target_include_directories(jpeg-static PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/xbox-deps/libjpeg-turbo"
 )
 
+# XSDK HTTP/HTTPS stack: Mbed TLS 3.6.7 plus the XSDK libcurl port.
+# Use the same explicit target wiring as curl-xenon's own XSDK check title;
+# this also keeps Mbed TLS' XSDK configuration attached to its libraries.
+set(OW_MBEDTLS_XENON_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/mbedtls-xenon")
+set(OW_CURL_XENON_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/curl-xenon")
+foreach(required_network_dep "${OW_MBEDTLS_XENON_ROOT}/CMakeLists.txt" "${OW_CURL_XENON_ROOT}/CMakeLists.txt")
+    if(NOT EXISTS "${required_network_dep}")
+        message(FATAL_ERROR "Missing XSDK HTTP/TLS dependency: ${required_network_dep}")
+    endif()
+endforeach()
+set(ENABLE_TESTING OFF CACHE BOOL "Disable Mbed TLS tests in the title build" FORCE)
+set(ENABLE_PROGRAMS OFF CACHE BOOL "Disable Mbed TLS utility executables" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build Mbed TLS statically" FORCE)
+add_subdirectory("${OW_MBEDTLS_XENON_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/mbedtls-xenon")
+set(MBEDTLS_INCLUDE_DIR "${OW_MBEDTLS_XENON_ROOT}/include")
+set(MBEDTLS_LIBRARY mbedtls)
+set(MBEDX509_LIBRARY mbedx509)
+set(MBEDCRYPTO_LIBRARY mbedcrypto)
+
+set(BUILD_CURL_EXE OFF CACHE BOOL "Do not build the curl command-line tool" FORCE)
+set(BUILD_STATIC_LIBS ON CACHE BOOL "Build libcurl statically" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build libcurl statically" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "Disable curl tests" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "Disable curl examples" FORCE)
+set(CURL_DISABLE_INSTALL ON CACHE BOOL "Do not install libcurl from the title build" FORCE)
+set(CURL_USE_MBEDTLS ON CACHE BOOL "Use the XSDK Mbed TLS backend" FORCE)
+set(CURL_USE_CMAKECONFIG OFF CACHE BOOL "Use the explicit in-tree Mbed TLS targets" FORCE)
+set(CURL_USE_PKGCONFIG OFF CACHE BOOL "Do not use host pkg-config while cross-compiling" FORCE)
+add_subdirectory("${OW_CURL_XENON_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/curl-xenon")
+if(NOT TARGET CURL::libcurl)
+    message(FATAL_ERROR "The XSDK libcurl target was not created")
+endif()
+
+# Ship public trust roots beside the XEX. The game enables peer and hostname
+# verification against this file; a missing CA bundle must not disable TLS checks.
+set(OW_XBOX_CA_BUNDLE "${OW_MBEDTLS_XENON_ROOT}/programs/xsdk/cacert.pem")
+if(NOT EXISTS "${OW_XBOX_CA_BUNDLE}")
+    message(FATAL_ERROR "XSDK CA bundle missing: ${OW_XBOX_CA_BUNDLE}")
+endif()
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/assets")
+configure_file("${OW_XBOX_CA_BUNDLE}" "${CMAKE_CURRENT_BINARY_DIR}/assets/cacert.pem" COPYONLY)
+
 set(OW_BOX2D_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/box2d")
 
 set(BUILD_TESTS OFF CACHE BOOL "Do not build Cocos test applications" FORCE)
@@ -197,6 +239,7 @@ target_link_libraries(cocos2d
     zlibstatic
     png_static
     jpeg-static
+    CURL::libcurl
 )
 target_compile_options(cocos2d PRIVATE
     -ffp-contract=off
