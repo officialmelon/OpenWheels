@@ -31,6 +31,7 @@ _log_handle: Any | None = None
 _virtual_pad: Any | None = None
 _virtual_pad_ecodes: Any | None = None
 _log_path = _STATE_DIR / "xenia-canary.log"
+_stdout_log_path = _STATE_DIR / "xenia-canary-stdout.log"
 
 
 def _resolve_xenia() -> str:
@@ -122,7 +123,7 @@ def xenia_start(xex_path: str) -> str:
         raise ValueError(f"XEX path must point to an existing .xex file: {xex}")
 
     executable = _resolve_xenia()
-    _log_handle = _log_path.open("wb")
+    _log_handle = _stdout_log_path.open("wb")
     command = [
         executable,
         "--gpu=vulkan",
@@ -175,6 +176,7 @@ def xenia_status() -> dict[str, Any]:
         "pid": pid,
         "return_code": return_code,
         "log_path": str(_log_path),
+        "stdout_log_path": str(_stdout_log_path),
         "recent_log": tail,
     }
 
@@ -245,11 +247,12 @@ def xenia_read_log(lines: int = 100) -> str:
     """Read the latest Xenia log lines (1..300)."""
     if not 1 <= lines <= 300:
         raise ValueError("lines must be between 1 and 300.")
-    if not _log_path.is_file():
-        return "No Xenia log exists yet."
-    return "\n".join(
-        _log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
-    )
+    available = []
+    for path in (_log_path, _stdout_log_path):
+        if path.is_file():
+            available.append(f"--- {path.name} ---")
+            available.extend(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
+    return "\n".join(available) if available else "No Xenia log exists yet."
 
 
 @mcp.tool()
