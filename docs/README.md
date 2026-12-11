@@ -7,6 +7,8 @@
   command-line options, and the project layout.
 * [XBOX360.md](XBOX360.md) — experimental Xbox 360 xsdk bootstrap status and the work still needed
   for a playable port.
+* [XENIA-CANARY.md](XENIA-CANARY.md) — Xenia Canary CI smoke tests, virtual display/audio capture,
+  and the optional local stdio MCP controller.
 
 ## Overview and reconstruction
 
