@@ -243,7 +243,7 @@ jobs:
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             xvfb x11-utils ffmpeg pulseaudio mesa-vulkan-drivers vulkan-tools \
-            libfuse2t64 python3-evdev jq curl
+            libfuse2t64 python3-evdev jq curl gdb
           sudo modprobe uinput || true
           if [ -e /dev/uinput ]; then
             sudo chmod a+rw /dev/uinput
@@ -335,10 +335,19 @@ jobs:
           [HID]
           hid = "sdl"
 
+          [General]
+          check_for_updates = false
+          discord = false
+
           [Logging]
           log_level = 3
           log_to_stdout = true
           EOF
+          # Xenia reads configuration from its per-user data directory,
+          # not from the current working directory.
+          install -D xenia-canary/xenia-canary-config.toml \
+            "$HOME/.local/share/Xenia/xenia-canary.config.toml"
+          echo "XENIA_GDB_TRACE=1" >> "$GITHUB_ENV"
           echo "Xenia Canary release: $version"
           echo "Downloaded: $asset_url"
 
