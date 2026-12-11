@@ -182,8 +182,10 @@ def run_title(
     env["DISPLAY"] = display
     env.setdefault("SDL_AUDIODRIVER", "pulseaudio")
     env["PULSE_SINK"] = "xenia_sink"
+    # Run from the emulator directory for adjacent config/data files,
+    # but use an absolute executable path so cwd cannot duplicate its prefix.
     command = [
-        str(xenia),
+        str(xenia.resolve()),
         "--gpu=vulkan",
         "--apu=sdl",
         "--hid=sdl",
@@ -359,7 +361,15 @@ def main() -> int:
         any(title.get("probe_markers", {}).values())
         for title in result["titles"] if title.get("title") == "probe"
     )
-    result["status"] = "xenia_attempt_completed"
+    title_statuses = [title.get("status") for title in result["titles"]]
+    if all(status in ("launch_error", "missing_xex") for status in title_statuses):
+        result["status"] = "launch_failed"
+    elif any(status in ("launch_error", "missing_xex") for status in title_statuses):
+        result["status"] = "partially_launched"
+    elif any(status in ("exited", "survived_runtime_window") for status in title_statuses):
+        result["status"] = "emulator_process_observed"
+    else:
+        result["status"] = "no_successful_launch_observed"
     result["probe_guest_log_observed"] = probe_observed
     result["interpretation"] = (
         "See per-title status and guest log markers. A running process alone "
