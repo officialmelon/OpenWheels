@@ -562,3 +562,32 @@ xsdk_add_xex(OpenWheelsXboxProbe
     NAME "OpenWheels Xbox Probe"
     VERSION 0.1.0.0
 )
+
+# A non-graphics runtime probe isolates services that do not require Xenos
+# command submission. This lets Xenia exercise Box2D, XAM storage, FAudio and
+# controller polling independently of the direct hardware command processor.
+add_executable(OpenWheelsXboxRuntimeProbe runtime_probe.cpp)
+target_compile_options(OpenWheelsXboxRuntimeProbe PRIVATE
+    -Wall
+    -Wextra
+    -Werror
+    -ffp-contract=off
+    -fno-fast-math
+)
+target_include_directories(OpenWheelsXboxRuntimeProbe PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/box2d"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/include"
+)
+target_sources(OpenWheelsXboxRuntimeProbe PRIVATE
+    $<TARGET_OBJECTS:OpenWheelsXboxStorage>
+)
+target_link_libraries(OpenWheelsXboxRuntimeProbe PRIVATE
+    OpenWheelsBox2D
+    FAudio-static
+)
+xsdk_add_xex(OpenWheelsXboxRuntimeProbe
+    TITLE_ID 0x4F575250
+    NAME "OpenWheels Xbox Runtime Probe"
+    VERSION 0.1.0.0
+)
