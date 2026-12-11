@@ -144,6 +144,10 @@ void GLViewXSDK::pollEvents()
     // Scene commands are submitted to this eDRAM target in between.
     if (!openwheels::xbox360::renderer::setPresentationTarget(_frameWidth, _frameHeight)) {
         xsdk_log_write("OpenWheels: failed to bind Xenos presentation target");
+        // A successful present_begin() must always be paired with present_end(),
+        // including fatal setup failures, or the presentation queue stays held.
+        xsdk_present_end();
+        _frameAddress = 0;
         _fatalError = true; _shouldClose = true; return;
     }
 
@@ -156,6 +160,8 @@ void GLViewXSDK::pollEvents()
             _frameAddress, _frameWidth, _frameHeight, 0xFF000000u);
         if (!openwheels::xbox360::renderer::setPresentationTarget(_frameWidth, _frameHeight)) {
             xsdk_log_write("OpenWheels: failed to restore Xenos presentation target after initial clear");
+            xsdk_present_end();
+            _frameAddress = 0;
             _fatalError = true; _shouldClose = true; return;
         }
         _initialTargetCleared = true;
