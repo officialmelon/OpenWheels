@@ -326,6 +326,15 @@ def run_title(
         "xenos_render_target": "OpenWheelsXboxProbe: Xenos colour render target PASS" in text,
         "faudio_pcm": "OpenWheelsXboxProbe: FAudio stereo PCM tone PASS" in text,
     }
+    if label == "runtime":
+        result["runtime_markers"] = {
+            "box2d": "OpenWheelsXboxRuntimeProbe: Box2D floor test PASS" in text,
+            "storage_read_write": "OpenWheelsXboxRuntimeProbe: storage read/write PASS" in text,
+            "faudio_pcm": "OpenWheelsXboxRuntimeProbe: FAudio stereo PCM tone PASS" in text,
+            "controller_connected": "OpenWheelsXboxRuntimeProbe: controller connected on port 0" in text,
+            "controller_a": "OpenWheelsXboxRuntimeProbe: controller A pressed" in text,
+            "controller_back": "OpenWheelsXboxRuntimeProbe: controller BACK received" in text,
+        }
     return result
 
 
@@ -333,6 +342,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xenia", required=True, type=Path)
     parser.add_argument("--probe", required=True, type=Path)
+    parser.add_argument("--runtime-probe", type=Path,
+                        help="non-graphics XEX for Box2D, storage, audio and input checks")
+    parser.add_argument("--runtime-probe-seconds", type=int, default=18)
     parser.add_argument("--game", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--seconds", type=int, default=32)
@@ -361,6 +373,16 @@ def main() -> int:
         print(json.dumps(result, indent=2))
         return 2
 
+    runtime_result = None
+    if args.runtime_probe is not None:
+        runtime_result = run_title(
+            "runtime", args.runtime_probe, args.xenia, args.output,
+            args.runtime_probe_seconds,
+            os.environ.get("DISPLAY", ":99"),
+            os.environ.get("XENIA_AUDIO_MONITOR", "xenia_sink.monitor"),
+        )
+        result["titles"].append(runtime_result)
+
     probe_result = run_title(
         "probe", args.probe, args.xenia, args.output, args.seconds,
         os.environ.get("DISPLAY", ":99"),
@@ -379,19 +401,33 @@ def main() -> int:
     )
     result["titles"].append(game_result)
 
-    probe_observed = any(
-        any(title.get("probe_markers", {}).values())
-        for title in result["titles"] if title.get("title") == "probe"
+    probe_observed = all(probe_result.get("probe_markers", {}).values())
+    runtime_markers = runtime_result.get("runtime_markers", {}) if runtime_result else {}
+    runtime_checks_passed = bool(
+        runtime_result is not None and
+        runtime_result.get("return_code") == 0 and
+        all(runtime_markers.get(key, False) for key in
+            ("box2d", "storage_read_write", "faudio_pcm"))
     )
+    result["runtime_checks_passed"] = runtime_checks_passed
+    result["runtime_controller_input_observed"] = bool(
+        runtime_markers.get("controller_a") or runtime_markers.get("controller_back")
+    )
+    result["xenos_probe_passed"] = bool(
+        probe_result.get("return_code") == 0 and probe_observed
+    )
+
     title_statuses = [title.get("status") for title in result["titles"]]
     if all(status in ("launch_error", "missing_xex") for status in title_statuses):
         result["status"] = "launch_failed"
+    elif runtime_checks_passed and not result["xenos_probe_passed"]:
+        result["status"] = "runtime_preflight_passed_xenos_gpu_unverified"
+    elif result["xenos_probe_passed"]:
+        result["status"] = "xenos_probe_passed"
     elif any(status in ("launch_error", "missing_xex") for status in title_statuses):
         result["status"] = "partially_launched"
-    elif any(status in ("exited", "survived_runtime_window") for status in title_statuses):
-        result["status"] = "emulator_process_observed"
     else:
-        result["status"] = "no_successful_launch_observed"
+        result["status"] = "no_successful_checks_observed"
     result["probe_guest_log_observed"] = probe_observed
     result["interpretation"] = (
         "See per-title status and guest log markers. A running process alone "
