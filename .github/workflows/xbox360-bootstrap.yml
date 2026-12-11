@@ -353,7 +353,6 @@ jobs:
           # not from the current working directory.
           install -D xenia-canary/xenia-canary-config.toml \
             "$HOME/.local/share/Xenia/xenia-canary.config.toml"
-          echo "XENIA_GDB_TRACE=1" >> "$GITHUB_ENV"
           echo "Xenia Canary release: $version"
           echo "Downloaded: $asset_url"
 
@@ -405,7 +404,7 @@ jobs:
                   print(f"- Xenos guest checks: {title.get('probe_markers', {})}")
           print()
           print(f"**Non-graphics runtime checks passed:** {data.get('runtime_checks_passed', False)}")
-          print(f"**Xenos GPU probe passed:** {data.get('xenos_probe_passed', False)}"
+          print(f"**Xenos GPU probe passed:** {data.get('xenos_probe_passed', False)}")
           PY
             else
               echo "Xenia did not produce a result JSON. Inspect setup/download logs and the uploaded diagnostics."
