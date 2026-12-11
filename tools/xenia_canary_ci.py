@@ -340,7 +340,7 @@ def main() -> int:
 
     args.output.mkdir(parents=True, exist_ok=True)
     result: dict[str, Any] = {
-        "emulator_distribution": "PeerLoom native Linux fork of Xenia Canary",
+        "emulator_distribution": "upstream Xenia Canary native Linux AppImage",
         "xenia_path": str(args.xenia.resolve()),
         "xenia_version": os.environ.get("XENIA_CANARY_VERSION", "unknown"),
         "display": os.environ.get("DISPLAY", ":99"),
