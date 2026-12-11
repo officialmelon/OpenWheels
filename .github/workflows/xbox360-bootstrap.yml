@@ -16,6 +16,9 @@ on:
       - "tools/fetch_engine.sh"
       - "tools/patch_cocos_xbox360.py"
       - "tools/prepare_xbox_assets.py"
+      - "tools/xenia_canary_ci.py"
+      - "tools/xenia_canary_mcp.py"
+      - "tools/requirements-xenia-mcp.txt"
       - "thirdparty/patches/**"
       - ".github/workflows/xbox360-bootstrap.yml"
   pull_request:
@@ -34,6 +37,9 @@ on:
       - "tools/fetch_engine.sh"
       - "tools/patch_cocos_xbox360.py"
       - "tools/prepare_xbox_assets.py"
+      - "tools/xenia_canary_ci.py"
+      - "tools/xenia_canary_mcp.py"
+      - "tools/requirements-xenia-mcp.txt"
       - ".github/workflows/xbox360-bootstrap.yml"
   workflow_dispatch:
 
@@ -210,3 +216,180 @@ jobs:
             build/xbox360/assets/cacert.pem
           if-no-files-found: error
           retention-days: 30
+
+  xenia-canary:
+    name: Xenia Canary smoke (virtual display, Vulkan and audio)
+    needs: build
+    # Xenia's Linux runtime is experimental and hosted runners expose only
+    # software Vulkan. Keep this diagnostic non-blocking; its summary and
+    # artifacts distinguish unsupported/failed launches from observed runs.
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out smoke runner and MCP helper
+        uses: actions/checkout@v4
+
+      - name: Download XEX files from the preceding XSDK build
+        uses: actions/download-artifact@v4
+        with:
+          name: openwheels-xbox360-xex
+          path: xex
+
+      - name: Install virtual display, audio and Vulkan software renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            xvfb x11-utils ffmpeg pulseaudio mesa-vulkan-drivers vulkan-tools \
+            libfuse2t64 python3-evdev jq curl
+          sudo modprobe uinput || true
+          if [ -e /dev/uinput ]; then
+            sudo chmod a+rw /dev/uinput
+            echo "uinput_available=true" >> "$GITHUB_ENV"
+          else
+            echo "uinput_available=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Start 720p Xvfb display and PulseAudio null sink
+        shell: bash
+        run: |
+          set -euo pipefail
+          Xvfb :99 -screen 0 1280x720x24 -nolisten tcp -ac > /tmp/xvfb.log 2>&1 &
+          echo "$!" > /tmp/xvfb.pid
+          for attempt in $(seq 1 20); do
+            if xdpyinfo -display :99 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          xdpyinfo -display :99 >/dev/null
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+          if ! pactl info >/dev/null 2>&1; then
+            pulseaudio --start --exit-idle-time=-1 --log-target=file:/tmp/pulseaudio.log
+          fi
+          for attempt in $(seq 1 20); do
+            if pactl info >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          pactl info
+          pactl load-module module-null-sink sink_name=xenia_sink sink_properties=device.description=OpenWheels_Xenia_CI
+          pactl set-default-sink xenia_sink
+          echo "PULSE_SINK=xenia_sink" >> "$GITHUB_ENV"
+          echo "XENIA_AUDIO_MONITOR=xenia_sink.monitor" >> "$GITHUB_ENV"
+          echo "SDL_AUDIODRIVER=pulseaudio" >> "$GITHUB_ENV"
+
+          lvp_icd="$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name '*lvp*.json' -print -quit || true)"
+          if [ -n "$lvp_icd" ]; then
+            echo "VK_ICD_FILENAMES=$lvp_icd" >> "$GITHUB_ENV"
+            echo "Selected Mesa lavapipe ICD: $lvp_icd"
+          else
+            echo "No lavapipe ICD JSON found; Xenia will try the runner's default Vulkan device."
+          fi
+          vulkaninfo --summary > "$RUNNER_TEMP/vulkaninfo.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/vulkaninfo.txt"
+
+      - name: Download official Xenia Canary Linux AppImage
+        id: xenia-download
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p xenia-canary artifacts/xenia
+          release_json="$RUNNER_TEMP/xenia-release.json"
+          curl -fsSL --retry 3 \
+            https://api.github.com/repos/xenia-canary/xenia-canary/releases/latest \
+            -o "$release_json"
+          version="$(jq -r '.tag_name // "unknown"' "$release_json")"
+          asset_url="$(jq -r '.assets[]? | select(.name == "xenia_canary_linux.AppImage") | .browser_download_url' "$release_json" | head -1)"
+          if [ -z "$asset_url" ] || [ "$asset_url" = "null" ]; then
+            echo "Xenia Canary release $version has no xenia_canary_linux.AppImage asset." | tee artifacts/xenia/download-status.txt
+            exit 1
+          fi
+          curl -fL --retry 3 "$asset_url" -o xenia-canary/xenia_canary_linux.AppImage
+          chmod +x xenia-canary/xenia_canary_linux.AppImage
+          printf '%s\n' "$version" > xenia-canary/VERSION
+          echo "XENIA_CANARY_VERSION=$version" >> "$GITHUB_ENV"
+          cat > xenia-canary/xenia-canary-config.toml <<'EOF'
+          [APU]
+          apu = "sdl"
+          mute = false
+
+          [GPU]
+          gpu = "vulkan"
+
+          [HID]
+          hid = "sdl"
+
+          [Logging]
+          log_level = 3
+          log_to_stdout = true
+          EOF
+          echo "Xenia Canary release: $version"
+          echo "Downloaded: $asset_url"
+
+      - name: Run probe and game XEX under Xenia Canary
+        id: xenia-run
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/xenia
+          python3 tools/xenia_canary_ci.py \
+            --xenia xenia-canary/xenia_canary_linux.AppImage \
+            --probe xex/OpenWheelsXboxProbe.xex \
+            --game xex/OpenWheelsXboxGame.xex \
+            --output artifacts/xenia \
+            --seconds 32
+
+      - name: Summarize emulator observations
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          {
+            echo "## Xenia Canary runtime smoke"
+            echo
+            echo "Runner: Ubuntu 24.04 with Xvfb 1280x720, PulseAudio null sink and Mesa Vulkan software rendering where available."
+            echo
+            echo "> This is a best-effort emulator attempt. Xenia Canary's Linux runtime is experimental; a process surviving is not proof of playable gameplay or physical-GPU compatibility."
+            echo
+            if [ -f artifacts/xenia/xenia-result.json ]; then
+              python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("artifacts/xenia/xenia-result.json").read_text())
+          print(f"**Overall status:** {data.get('status', 'unknown')}")
+          print(f"**Xenia version:** {data.get('xenia_version', 'unknown')}")
+          for title in data.get("titles", []):
+              print()
+              print(f"### {title.get('title', 'title')}")
+              print(f"- Status: {title.get('status')}")
+              print(f"- Exit code: {title.get('return_code')}")
+              print(f"- Virtual controller: {title.get('controller')}")
+              print(f"- Audio RMS: {title.get('audio_rms')}")
+              markers = title.get("probe_markers", {})
+              print(f"- Probe guest logs: {markers}")
+          PY
+            else
+              echo "Xenia did not produce a result JSON. Inspect setup/download logs and the uploaded diagnostics."
+              [ -f artifacts/xenia/download-status.txt ] && cat artifacts/xenia/download-status.txt
+            fi
+            echo
+            echo "The game XEX is launched without proprietary assets, which are not committed to this repository. Its scene/menu result is therefore not a full asset-backed gameplay test."
+          } >> "$GITHUB_STEP_SUMMARY"
+          true
+
+      - name: Upload Xenia display, audio and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwheels-xenia-canary-\${{ github.run_id }}
+          path: |
+            artifacts/xenia/
+            xenia-canary/VERSION
+            xenia-canary/xenia-canary-config.toml
+            /tmp/xvfb.log
+            /tmp/pulseaudio.log
+            \${{ runner.temp }}/vulkaninfo.txt
+          if-no-files-found: warn
+          retention-days: 14
