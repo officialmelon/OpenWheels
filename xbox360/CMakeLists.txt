@@ -550,6 +550,7 @@ target_sources(OpenWheelsXboxProbe PRIVATE
 target_link_libraries(OpenWheelsXboxProbe PRIVATE
     OpenWheelsBox2D
     OpenWheelsXboxRenderer
+    FAudio-static
 )
 
 # A distinct title ID keeps this diagnostic executable's save namespace
