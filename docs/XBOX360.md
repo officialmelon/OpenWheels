@@ -9,11 +9,12 @@ development, **not yet a verified playable game**.
 ## Current build validation
 
 Status reviewed December 11, 2026. The latest completed Xbox build is
-[run 48650910922](https://github.com/radmanplays/OpenWheels/actions/runs/48650910922),
+[run 48737483590](https://github.com/radmanplays/OpenWheels/actions/runs/48737483590),
 built from PR head
-`df835e3ff24c6eb8a15360cadc8f0af0275ed77b`. This revision includes the
-XSDK libcurl/Mbed TLS HTTP/HTTPS integration, the LAN entropy fix, and the
-constrained Xenos colour-render-target implementation and probe.
+`964d5c296c60ebd880411b4106cb48e4edd1b784`. It compiled and linked the
+game and diagnostic-probe XEX targets, including the XSDK libcurl/Mbed TLS
+integration and constrained Xenos colour-render-target implementation.
+The PowerPC toolchain was restored from the workflow cache on this run.
 
 | Area | Current revision status |
 |---|---|
@@ -39,16 +40,18 @@ The workflow produced these current-revision outputs:
 
 | Output | Size | SHA-256 |
 |---|---:|---|
-| `OpenWheelsXboxGame.xex` | 14,974,976 bytes | `7b45167cf8e8d7a7347c821f1bfbc00e0fe3a3e8e755360b01f70a1e528a7617` |
+| `OpenWheelsXboxGame.xex` | 14,974,976 bytes | `16abd088d63f8c3437faf11c41a00930c8d58844713d1b18b9b919c7f72252ef` |
 | `OpenWheelsXboxProbe.xex` | 962,560 bytes | `ea19f3ce2e7ff8fe7fd55a8268cbd7093df293035cc566e65d2dcf8ba0d82db7` |
 
-[Download current-revision Xbox XEX and CA bundle artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48650910922/artifacts/16459322897).
+[Download current-revision Xbox XEX and CA bundle artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48737483590/artifacts/16498581090).
 The build log confirms both targets were compiled, linked, and checked as
-non-empty XEX files. The artifact ZIP SHA-256 digest is
-`fc1b5e5979ccd8e486897cc0e8b4cbb716192d97147a0e6417f349c63ae444a2`.
-The workflow's Xenia static instruction scan warns that 156 instructions are
-skipped, so this is not an emulator boot result. The artifacts establish
-cross-build and packaging success, not playable runtime behaviour.
+non-empty XEX files. The GitHub Actions artifact ZIP digest is
+`c4fa75396b536881e3629cef96b4a3b532330df2ba951b56fb3bdedde53dcf7d`.
+The corresponding [standard CI run 48737483610](https://github.com/radmanplays/OpenWheels/actions/runs/48737483610)
+passed unit tests and headless build/smoke tests. The workflow's Xenia
+static instruction scan warns that 156 instructions are skipped, so this
+is not an emulator boot result. These outputs establish cross-build and
+packaging success, not playable runtime behaviour.
 
 The earlier baseline artifacts below are retained as historical build evidence;
 they predate the current Xenos RenderTexture implementation and are not the current binaries.
