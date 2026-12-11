@@ -9,11 +9,11 @@ development, **not yet a verified playable game**.
 ## Current build validation
 
 Status reviewed December 11, 2026. The latest completed Xbox build is
-[run 48624435309](https://github.com/radmanplays/OpenWheels/actions/runs/48624435309),
-built from current PR head
-`2a0312c72527efc120740753a9d21c491675d770`. This revision includes the
+[run 48650910922](https://github.com/radmanplays/OpenWheels/actions/runs/48650910922),
+built from PR head
+`df835e3ff24c6eb8a15360cadc8f0af0275ed77b`. This revision includes the
 XSDK libcurl/Mbed TLS HTTP/HTTPS integration, the LAN entropy fix, and the
-current documented port state.
+constrained Xenos colour-render-target implementation and probe.
 
 | Area | Current revision status |
 |---|---|
@@ -29,6 +29,8 @@ current documented port state.
 | CA bundle staging | Included in workflow artifact |
 | Standard CI unit tests | Passed |
 | Standard CI headless build and smoke tests | Passed |
+| Xenos colour RenderTexture code compile/link | Passed |
+| Xenos render-target probe compiled and packaged | Passed; target registration/draw/resolve still need runtime execution |
 | Actual HTTPS request on Xenia/hardware | Not tested |
 | Emulator boot / gameplay | Not tested |
 | Real Xbox 360 hardware | Not tested |
@@ -37,21 +39,19 @@ The workflow produced these current-revision outputs:
 
 | Output | Size | SHA-256 |
 |---|---:|---|
-| `OpenWheelsXboxGame.xex` | 14,958,592 bytes | `0c41c58591abf5adc2d1fa38728d901182ae3c94aa5fd002af3678583f01b8f9` |
-| `OpenWheelsXboxProbe.xex` | 958,464 bytes | `b120110279deeaf569adca7a64b7b3b160fc8d26091f45e7a5a7754f95bd1609` |
+| `OpenWheelsXboxGame.xex` | 14,974,976 bytes | `7b45167cf8e8d7a7347c821f1bfbc00e0fe3a3e8e755360b01f70a1e528a7617` |
+| `OpenWheelsXboxProbe.xex` | 962,560 bytes | `ea19f3ce2e7ff8fe7fd55a8268cbd7093df293035cc566e65d2dcf8ba0d82db7` |
 
-[Download current-revision Xbox XEX and CA bundle artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48624435309/artifacts/16442804982).
-The build log confirms both targets were built, both XEX files were
-non-empty, and their SHA-256 hashes were emitted. The artifact ZIP digest is
-`7a67c1ab73746ddae1254782e307bc30166087a272b2accd2bdf81fcac785949`.
-The artifact ZIP SHA-256 digest is
-`0ba1f0111036e4107e265110bf27f2efc3df68ccc7b82b64d0ede1922a80176b`.
+[Download current-revision Xbox XEX and CA bundle artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48650910922/artifacts/16459322897).
+The build log confirms both targets were compiled, linked, and checked as
+non-empty XEX files. The artifact ZIP SHA-256 digest is
+`fc1b5e5979ccd8e486897cc0e8b4cbb716192d97147a0e6417f349c63ae444a2`.
 The workflow's Xenia static instruction scan warns that 156 instructions are
 skipped, so this is not an emulator boot result. The artifacts establish
-cross-build and packaging success, not playable runtime behavior.
+cross-build and packaging success, not playable runtime behaviour.
 
-The earlier baseline artifact below is retained as historical build evidence;
-it predates the HTTP/TLS integration and is not the current binary.
+The earlier baseline artifacts below are retained as historical build evidence;
+they predate the current Xenos RenderTexture implementation and are not the current binaries.
 
 | Area | Verified status |
 |---|---|
@@ -70,7 +70,7 @@ it predates the HTTP/TLS integration and is not the current binary.
 | Emulator boot / gameplay | Not tested |
 | Real Xbox 360 hardware | Not tested |
 
-The Xbox workflow verified both XEX outputs were non-empty and recorded these
+The historical baseline Xbox workflow verified both XEX outputs were non-empty and recorded these
 SHA-256 hashes:
 
 - Game: `d2943635cf75f607a0a807f247935184a319ffd44031be72f91d5214f8fc4df2`
@@ -95,10 +95,10 @@ confirmed.
 
 The latest source includes pinned Mbed TLS 3.6.7 and XSDK libcurl dependencies,
 a Cocos HTTP-only network source selection, a staged CA bundle, and explicit
-peer/hostname verification. The current PR-head XSDK workflow has compiled and
-linked the HTTP/TLS integration and packaged both XEX outputs. This remains
-cross-build evidence only: successful HTTPS requests and online account/level
-flows have not yet been exercised in Xenia or on hardware.
+peer/hostname verification. The current PR-head XSDK workflow compiled and
+linked this integration and packaged both XEX outputs. This remains cross-build
+evidence only: successful HTTPS requests and online account/level flows have
+not yet been exercised in Xenia or on hardware.
 
 ## Targets and outputs
 
@@ -121,14 +121,15 @@ The Cocos2d-x 3.17.2 source is fetched by the Xbox workflow and patched by
 platform and module sources, avoids desktop GLFW/OpenGL dependencies, and
 connects supported Cocos triangle/texture batches to the Xenos renderer.
 The patched Cocos CMake project defines the `cocos2d` library target; its
-static archive and the final game executable both linked successfully in the
-baseline workflow above.
+static archive and the final game executable linked successfully in the
+current workflow above.
 
 ## Implemented platform integration
 
 - **Xenos rendering:** solid and textured triangle lists, indexed batches,
   RGBA texture uploads, UV sampling, MVP constants, common Cocos blend
-  factors, scissor mapping, and fence-protected GPU upload buffers.
+  factors, scissor mapping, fence-protected GPU upload buffers, and a
+  constrained colour-only eDRAM render-target path.
 - **Cocos runtime:** Xbox game entry point, Cocos `AppDelegate`/Director
   startup, XSDK-backed GLView frame lifecycle, renderer bridge and
   Xbox-specific FileUtils implementation.
@@ -150,19 +151,24 @@ baseline workflow above.
 - **HTTP/HTTPS source integration:** Cocos HTTP and download sources use the
   pinned XSDK libcurl port with Mbed TLS. Peer and hostname verification are
   enabled, and the XSDK CA bundle is staged as
-  `build/xbox360/assets/cacert.pem`. WebSocket and Socket.IO are excluded
-  from the Xbox Cocos network target; the separate TCP/LAN implementation
-  remains available. The latest cross-build/link and runtime request path
-  still need verification.
+  `build/xbox360/assets/cacert.pem`. The dependencies and HTTP/TLS source
+  integration compile and link in the current XEX build. WebSocket and
+  Socket.IO are excluded from the Xbox Cocos network target; the separate
+  TCP/LAN implementation remains available. Successful HTTPS requests and
+  online account/level flows still need runtime verification.
 
 These are source/build integration statements, not hardware-test claims.
 
 ## Known runtime and feature gaps
 
-- Xenos render-target support is not integrated with Cocos. The XSDK exposes
-  eDRAM target/resolve primitives, but the current Cocos patch rejects
-  `RenderTexture` creation and disables the associated framebuffer lifecycle.
-  Blood blur and other offscreen post-processing are therefore unavailable.
+- Cocos `RenderTexture` is now wired to a constrained Xenos colour-target path:
+  RGBA8888 textures, non-nested `beginWithClear()` passes, and eDRAM resolve
+  back into a sampleable texture. The game and diagnostic probe compile with
+  this integration. The probe logs a registration/bind/clear/draw/resolve/
+  sample result when run; it has not yet been executed on Xenia or hardware.
+  Nested targets, plain uncleared `begin()`, depth/stencil, CPU readback/save,
+  context-loss recreation, and targets that do not fit beside the display
+  surface are unsupported. The custom-shader blood blur remains disabled.
 - Arbitrary custom OpenGL commands and all game-specific shader/texture
   formats have not been inventoried or ported. Compatibility-shim no-ops
   must not be interpreted as rendering support.
@@ -170,12 +176,11 @@ These are source/build integration statements, not hardware-test claims.
   clipboard paste is unavailable. Closing an edit control suppresses its late
   callback, but the current XSDK wrapper does not expose a way to dismiss an
   already-open XAM keyboard programmatically.
-- The Cocos HTTP/HTTPS transport is now integrated in source using the pinned
-  XSDK libcurl and Mbed TLS dependencies, with certificate and hostname
-  verification enabled. The latest Xbox cross-build and XEX outputs still
-  need verification, and successful HTTPS requests have not been confirmed
-  in Xenia or on hardware. The HTTP-backed account and online-level APIs
-  therefore remain unverified at runtime.
+- The Cocos HTTP/HTTPS transport is integrated using the pinned XSDK libcurl
+  and Mbed TLS dependencies, with certificate and hostname verification
+  enabled. The latest Xbox cross-build includes this code; successful HTTPS
+  requests have not been confirmed in Xenia or on hardware. The HTTP-backed
+  account and online-level APIs therefore remain unverified at runtime.
 - `Application::openURL()` has no Xbox browser implementation.
 - The audio, storage, network and controller adapters have not been
   validated for latency, persistence, reconnect behavior or sustained use
