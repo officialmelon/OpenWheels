@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Best-effort Xenia Canary smoke runner for Xbox 360 XEX artifacts.
+
+The runner captures the Xvfb display and PulseAudio null-sink monitor. It
+never treats a process that merely stayed alive as proof of playable gameplay.
+"""
+from __future__ import annotations
+
+import argparse
+import array
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from typing import Any
+
+
+def write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def run_capture(command: list[str], log_path: Path) -> subprocess.Popen[bytes] | None:
+    if shutil.which(command[0]) is None:
+        log_path.write_text(f"capture tool not found: {command[0]}\n", encoding="utf-8")
+        return None
+    log = log_path.open("wb")
+    try:
+        process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+    except OSError as exc:
+        log.write(f"could not start capture: {exc}\n".encode())
+        log.close()
+        return None
+    process._ow_log_handle = log  # type: ignore[attr-defined]
+    return process
+
+
+def finish_capture(process: subprocess.Popen[bytes] | None, timeout: float = 12.0) -> int | None:
+    if process is None:
+        return None
+    try:
+        return_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+        try:
+            return_code = process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            return_code = process.wait(timeout=3)
+    log = getattr(process, "_ow_log_handle", None)
+    if log:
+        log.close()
+    return return_code
+
+
+def make_virtual_gamepad() -> tuple[Any | None, str]:
+    """Create an SDL-recognisable Xbox 360 pad when Linux uinput is available."""
+    try:
+        from evdev import AbsInfo, UInput, ecodes
+    except ImportError:
+        return None, "python-evdev unavailable"
+
+    try:
+        key_codes = [
+            ecodes.BTN_SOUTH, ecodes.BTN_EAST, ecodes.BTN_WEST, ecodes.BTN_NORTH,
+            ecodes.BTN_TL, ecodes.BTN_TR, ecodes.BTN_SELECT, ecodes.BTN_START,
+            ecodes.BTN_MODE, ecodes.BTN_THUMBL, ecodes.BTN_THUMBR,
+            ecodes.BTN_DPAD_UP, ecodes.BTN_DPAD_DOWN,
+            ecodes.BTN_DPAD_LEFT, ecodes.BTN_DPAD_RIGHT,
+        ]
+        stick = AbsInfo(0, -32768, 32767, 0, 0, 0)
+        trigger = AbsInfo(0, 0, 255, 0, 0, 0)
+        events = {
+            ecodes.EV_KEY: key_codes,
+            ecodes.EV_ABS: [
+                (ecodes.ABS_X, stick), (ecodes.ABS_Y, stick),
+                (ecodes.ABS_RX, stick), (ecodes.ABS_RY, stick),
+                (ecodes.ABS_Z, trigger), (ecodes.ABS_RZ, trigger),
+            ],
+        }
+        device = UInput(
+            events,
+            name="Xbox 360 Controller",
+            bustype=ecodes.BUS_USB,
+            vendor=0x045E,
+            product=0x028E,
+            version=0x0110,
+        )
+        return device, "virtual Xbox 360 gamepad created"
+    except Exception as exc:  # runner kernel/device permissions vary
+        return None, f"virtual gamepad unavailable: {type(exc).__name__}: {exc}"
+
+
+def send_button(device: Any, name: str, pressed: bool) -> None:
+    from evdev import ecodes
+    mapping = {
+        "a": ecodes.BTN_SOUTH,
+        "back": ecodes.BTN_SELECT,
+    }
+    device.write(ecodes.EV_KEY, mapping[name], 1 if pressed else 0)
+    device.syn()
+
+
+def send_axis(device: Any, axis: str, value: float) -> None:
+    from evdev import ecodes
+    codes = {"left_x": ecodes.ABS_X, "left_y": ecodes.ABS_Y}
+    # Linux joystick Y grows down; the probe's XInput-style Y grows up.
+    if axis == "left_y":
+        value = -value
+    device.write(ecodes.EV_ABS, codes[axis], max(-32768, min(32767, round(value * 32767))))
+    device.syn()
+
+
+def wav_rms(path: Path) -> float | None:
+    import wave
+    if not path.exists() or path.stat().st_size <= 44:
+        return None
+    try:
+        with wave.open(str(path), "rb") as stream:
+            raw = stream.readframes(stream.getnframes())
+            samples = array.array("h")
+            samples.frombytes(raw[: len(raw) - (len(raw) % samples.itemsize)])
+            if not samples:
+                return None
+            if sys.byteorder != "little":
+                samples.byteswap()
+            mean_square = sum(int(sample) * int(sample) for sample in samples) / len(samples)
+            return round(math.sqrt(mean_square), 2)
+    except (wave.Error, OSError, EOFError):
+        return None
+
+
+def run_title(
+    label: str,
+    xex: Path,
+    xenia: Path,
+    out_dir: Path,
+    seconds: int,
+    display: str,
+    audio_monitor: str,
+) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "title": label,
+        "xex": str(xex),
+        "duration_seconds": seconds,
+        "status": "not_started",
+    }
+    if not xex.is_file():
+        result.update(status="missing_xex", error=f"XEX does not exist: {xex}")
+        return result
+
+    stem = f"xenia-{label}"
+    host_log = out_dir / f"{stem}-host.log"
+    xenia_log = out_dir / f"{stem}-emulator.log"
+    video_file = out_dir / f"{stem}-display.mp4"
+    audio_file = out_dir / f"{stem}-audio.wav"
+    screenshot = out_dir / f"{stem}-screenshot.png"
+
+    pad, pad_message = make_virtual_gamepad()
+    result["controller"] = pad_message
+
+    video_cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "x11grab", "-framerate", "10", "-video_size", "1280x720",
+        "-i", display, "-t", str(seconds),
+        "-an", "-c:v", "libx264", "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p", str(video_file),
+    ]
+    audio_cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "pulse", "-i", audio_monitor, "-t", str(seconds),
+        "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", str(audio_file),
+    ]
+    video_recorder = run_capture(video_cmd, out_dir / f"{stem}-video-capture.log")
+    audio_recorder = run_capture(audio_cmd, out_dir / f"{stem}-audio-capture.log")
+
+    env = os.environ.copy()
+    env["DISPLAY"] = display
+    env.setdefault("SDL_AUDIODRIVER", "pulseaudio")
+    env["PULSE_SINK"] = "xenia_sink"
+    command = [
+        str(xenia),
+        "--gpu=vulkan",
+        "--apu=sdl",
+        "--hid=sdl",
+        f"--log_file={xenia_log}",
+        "--log_level=3",
+        str(xex.resolve()),
+    ]
+    result["command"] = command
+
+    process = None
+    started = time.monotonic()
+    try:
+        with host_log.open("wb") as output:
+            process = subprocess.Popen(
+                command,
+                cwd=str(xenia.parent),
+                env=env,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+            result["pid"] = process.pid
+            result["status"] = "started"
+            # Give the guest a moment to initialize, then snapshot its display.
+            time.sleep(min(8.0, max(2.0, seconds / 4)))
+            if process.poll() is None and shutil.which("ffmpeg"):
+                subprocess.run(
+                    [
+                        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                        "-f", "x11grab", "-video_size", "1280x720", "-i", display,
+                        "-frames:v", "1", str(screenshot),
+                    ],
+                    check=False,
+                    timeout=12,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+
+            # The probe reacts to A with rumble, a stick move with a colour
+            # change, and BACK by leaving the frame loop.
+            if pad is not None and process.poll() is None:
+                try:
+                    send_axis(pad, "left_x", 0.6)
+                    send_button(pad, "a", True)
+                    time.sleep(1.0)
+                    send_button(pad, "a", False)
+                    send_axis(pad, "left_x", 0.0)
+                    result["controller_test"] = "A/left-stick injected"
+                except Exception as exc:
+                    result["controller_test"] = f"input injection failed: {exc}"
+
+            # Ask the diagnostic title to exit cleanly near the end of the
+            # sample window. If SDL/uinput is unsupported, the timeout remains
+            # a useful process-survival observation rather than a pass claim.
+            remaining = max(0.0, seconds - (time.monotonic() - started) - 2.0)
+            if process.poll() is None:
+                time.sleep(remaining)
+                if pad is not None and process.poll() is None:
+                    try:
+                        send_button(pad, "back", True)
+                        time.sleep(0.35)
+                        send_button(pad, "back", False)
+                        result["controller_exit"] = "BACK sent"
+                    except Exception as exc:
+                        result["controller_exit"] = f"BACK unavailable: {exc}"
+                try:
+                    process.wait(timeout=2.5)
+                    result["status"] = "exited"
+                except subprocess.TimeoutExpired:
+                    result["status"] = "survived_runtime_window"
+                    process.terminate()
+                    try:
+                        process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=3)
+            else:
+                result["status"] = "exited_early"
+            result["return_code"] = process.returncode
+            result["elapsed_seconds"] = round(time.monotonic() - started, 2)
+    except (OSError, subprocess.SubprocessError) as exc:
+        result.update(status="launch_error", error=f"{type(exc).__name__}: {exc}")
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=3)
+    finally:
+        if pad is not None:
+            try:
+                pad.close()
+            except Exception:
+                pass
+        video_rc = finish_capture(video_recorder, timeout=20)
+        audio_rc = finish_capture(audio_recorder, timeout=20)
+        result["video_capture_exit_code"] = video_rc
+        result["audio_capture_exit_code"] = audio_rc
+        result["display_video"] = str(video_file) if video_file.exists() else None
+        result["display_screenshot"] = str(screenshot) if screenshot.exists() else None
+        result["audio_capture"] = str(audio_file) if audio_file.exists() else None
+        result["audio_rms"] = wav_rms(audio_file)
+        result["emulator_log"] = str(xenia_log) if xenia_log.exists() else None
+        result["host_log"] = str(host_log) if host_log.exists() else None
+
+    if xenia_log.exists():
+        lines = xenia_log.read_text(encoding="utf-8", errors="replace").splitlines()
+    elif host_log.exists():
+        lines = host_log.read_text(encoding="utf-8", errors="replace").splitlines()
+    else:
+        lines = []
+    text = "\n".join(lines)
+    result["probe_markers"] = {
+        "box2d": "OpenWheelsXboxProbe: Box2D floor test PASS" in text,
+        "xenos_render_target": "OpenWheelsXboxProbe: Xenos colour render target PASS" in text,
+        "faudio_pcm": "OpenWheelsXboxProbe: FAudio stereo PCM tone PASS" in text,
+    }
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--xenia", required=True, type=Path)
+    parser.add_argument("--probe", required=True, type=Path)
+    parser.add_argument("--game", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--seconds", type=int, default=32)
+    args = parser.parse_args()
+
+    args.output.mkdir(parents=True, exist_ok=True)
+    result: dict[str, Any] = {
+        "xenia_path": str(args.xenia.resolve()),
+        "xenia_version": os.environ.get("XENIA_CANARY_VERSION", "unknown"),
+        "display": os.environ.get("DISPLAY", ":99"),
+        "audio_sink": os.environ.get("PULSE_SINK", "xenia_sink"),
+        "vulkan_icd": os.environ.get("VK_ICD_FILENAMES", "default"),
+        "caveat": (
+            "Xvfb and PulseAudio null sink are virtual host devices; "
+            "Mesa lavapipe is software Vulkan, not a physical GPU. "
+            "Process survival is not proof of playable gameplay."
+        ),
+        "titles": [],
+    }
+
+    if not args.xenia.is_file():
+        result["status"] = "emulator_missing"
+        result["error"] = f"Xenia Canary executable missing: {args.xenia}"
+        write_json(args.output / "xenia-result.json", result)
+        print(json.dumps(result, indent=2))
+        return 2
+
+    probe_result = run_title(
+        "probe", args.probe, args.xenia, args.output, args.seconds,
+        os.environ.get("DISPLAY", ":99"),
+        os.environ.get("XENIA_AUDIO_MONITOR", "xenia_sink.monitor"),
+    )
+    result["titles"].append(probe_result)
+
+    # The real game executable is also launched, but the repository deliberately
+    # does not ship proprietary game assets. Missing assets can therefore stop
+    # scene loading before the menu; that is recorded separately, not hidden.
+    game_seconds = max(12, args.seconds // 2)
+    game_result = run_title(
+        "game", args.game, args.xenia, args.output, game_seconds,
+        os.environ.get("DISPLAY", ":99"),
+        os.environ.get("XENIA_AUDIO_MONITOR", "xenia_sink.monitor"),
+    )
+    result["titles"].append(game_result)
+
+    probe_observed = any(
+        any(title.get("probe_markers", {}).values())
+        for title in result["titles"] if title.get("title") == "probe"
+    )
+    result["status"] = "xenia_attempt_completed"
+    result["probe_guest_log_observed"] = probe_observed
+    result["interpretation"] = (
+        "See per-title status and guest log markers. A running process alone "
+        "is only a smoke observation; Xenia may not support every XSDK path."
+    )
+    write_json(args.output / "xenia-result.json", result)
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
