@@ -1,0 +1,4 @@
+# Optional local Linux Xenia Canary MCP server dependencies.
+mcp>=1.9,<2
+mss>=10,<11
+evdev>=1.7,<2
