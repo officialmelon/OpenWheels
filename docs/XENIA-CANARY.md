@@ -21,18 +21,21 @@ release gate.
   information, and a JSON result report uploaded as
   `openwheels-xenia-canary-<run-id>`.
 
-The diagnostic probe exercises Box2D, the Xenos renderer/render target,
-controller input, and an FAudio-generated stereo PCM tone. The workflow
-records whether the guest emitted its diagnostic log markers and measures
-the captured audio level. It also makes a short launch attempt with
-`OpenWheelsXboxGame.xex`.
+The workflow first launches `OpenWheelsXboxRuntimeProbe.xex`, which makes no
+Xenos GPU calls. It checks the patched Box2D solver, XAM saved-game/fallback
+file read/write, FAudio stereo PCM playback, and controller input independently.
+It then launches `OpenWheelsXboxProbe.xex` to test the direct Xenos render path,
+and finally makes a short launch attempt with `OpenWheelsXboxGame.xex`.
+The JSON result keeps non-graphics runtime success separate from Xenos GPU
+success. Host audio RMS is recorded as supporting evidence rather than inferred
+from FAudio queue completion alone.
 
 The emulator job is deliberately non-blocking. A hosted runner's lavapipe
 device is a software Vulkan renderer, not a physical GPU or an Xbox 360.
-A process that remains open is only a smoke observation, not proof of a
-successful game boot. The job must not be described as a playable-game test
-unless the guest diagnostics, screenshots, audio, and actual game flow support
-that conclusion.
+Passing the non-graphics runtime probe validates only the checks named above.
+A process that remains open is not proof of a successful game boot, and a
+passing Xenos probe is still not a playable-game test without the game scene,
+assets, controller behaviour, audio and actual game flow being verified.
 
 The game XEX is launched without proprietary game assets. Those files are
 not stored in this repository, so the menu/gameplay result remains
