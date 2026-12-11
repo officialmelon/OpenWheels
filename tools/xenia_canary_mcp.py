@@ -228,18 +228,21 @@ def xenia_gamepad_axis(axis: str, value: float) -> str:
     }
     if axis not in codes:
         raise ValueError(f"Unsupported axis '{axis}'. Supported: {', '.join(codes)}")
-    if not -1.0 <= value <= 1.0:
-        raise ValueError("Axis value must be between -1.0 and 1.0.")
+    requested_value = value
     if axis in ("left_trigger", "right_trigger"):
-        event_value = round((value + 1.0) * 127.5)
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("Trigger value must be between 0.0 and 1.0.")
+        event_value = round(value * 255.0)
     else:
+        if not -1.0 <= value <= 1.0:
+            raise ValueError("Stick value must be between -1.0 and 1.0.")
         # XInput convention: positive Y means up; Linux joystick convention is inverted.
         if axis in ("left_y", "right_y"):
             value = -value
         event_value = round(value * 32767)
     pad.write(ecodes.EV_ABS, codes[axis], int(event_value))
     pad.syn()
-    return f"{axis} set to {value:.3f}."
+    return f"{axis} set to {requested_value:.3f}."
 
 
 @mcp.tool()
