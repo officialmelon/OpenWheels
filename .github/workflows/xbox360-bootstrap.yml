@@ -218,7 +218,7 @@ jobs:
           retention-days: 30
 
   xenia-canary:
-    name: Xenia Canary smoke (virtual display, Vulkan and audio)
+    name: Xenia Canary PeerLoom Linux fork smoke (virtual display, Vulkan and audio)
     needs: build
     # Xenia's Linux runtime is experimental and hosted runners expose only
     # software Vulkan. Keep this diagnostic non-blocking; its summary and
@@ -289,7 +289,7 @@ jobs:
           vulkaninfo --summary > "$RUNNER_TEMP/vulkaninfo.txt" 2>&1 || true
           cat "$RUNNER_TEMP/vulkaninfo.txt"
 
-      - name: Download official Xenia Canary Linux AppImage
+      - name: Download Xenia Canary native Linux AppImage (PeerLoom fork)
         id: xenia-download
         shell: bash
         run: |
@@ -297,17 +297,32 @@ jobs:
           mkdir -p xenia-canary artifacts/xenia
           release_json="$RUNNER_TEMP/xenia-release.json"
           curl -fsSL --retry 3 \
-            https://api.github.com/repos/xenia-canary/xenia-canary/releases/latest \
+            https://api.github.com/repos/peerloomllc/xenia-canary/releases/latest \
             -o "$release_json"
           version="$(jq -r '.tag_name // "unknown"' "$release_json")"
-          asset_url="$(jq -r '.assets[]? | select(.name == "xenia_canary_linux.AppImage") | .browser_download_url' "$release_json" | head -1)"
+          asset="$(jq -c '.assets[]? | select(.name | endswith(".AppImage"))' "$release_json" | head -1)"
+          asset_url="$(jq -r '.browser_download_url // empty' <<< "$asset")"
+          expected_digest="$(jq -r '.digest // empty' <<< "$asset")"
+          asset_name="$(jq -r '.name // empty' <<< "$asset")"
           if [ -z "$asset_url" ] || [ "$asset_url" = "null" ]; then
-            echo "Xenia Canary release $version has no xenia_canary_linux.AppImage asset." | tee artifacts/xenia/download-status.txt
+            echo "PeerLoom Xenia Canary release $version has no Linux AppImage asset." | tee artifacts/xenia/download-status.txt
             exit 1
           fi
-          curl -fL --retry 3 "$asset_url" -o xenia-canary/xenia_canary_linux.AppImage
-          chmod +x xenia-canary/xenia_canary_linux.AppImage
+          curl -fL --retry 3 "$asset_url" -o xenia-canary/xenia_canary.AppImage
+          chmod +x xenia-canary/xenia_canary.AppImage
+          if [[ "$expected_digest" == sha256:* ]]; then
+            expected_sha="${expected_digest#sha256:}"
+            actual_sha="$(sha256sum xenia-canary/xenia_canary.AppImage | awk '{print $1}')"
+            if [ "$actual_sha" != "$expected_sha" ]; then
+              echo "AppImage SHA-256 mismatch: expected $expected_sha, got $actual_sha" | tee artifacts/xenia/download-status.txt
+              exit 1
+            fi
+            echo "Verified release asset digest: $actual_sha"
+          else
+            echo "Release API did not publish a SHA-256 digest for $asset_name."
+          fi
           printf '%s\n' "$version" > xenia-canary/VERSION
+          printf '%s\n' "$asset_name" > xenia-canary/ASSET
           echo "XENIA_CANARY_VERSION=$version" >> "$GITHUB_ENV"
           cat > xenia-canary/xenia-canary-config.toml <<'EOF'
           [APU]
@@ -335,7 +350,7 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts/xenia
           python3 tools/xenia_canary_ci.py \
-            --xenia xenia-canary/xenia_canary_linux.AppImage \
+            --xenia xenia-canary/xenia_canary.AppImage \
             --probe xex/OpenWheelsXboxProbe.xex \
             --game xex/OpenWheelsXboxGame.xex \
             --output artifacts/xenia \
@@ -349,9 +364,9 @@ jobs:
           {
             echo "## Xenia Canary runtime smoke"
             echo
-            echo "Runner: Ubuntu 24.04 with Xvfb 1280x720, PulseAudio null sink and Mesa Vulkan software rendering where available."
+            echo "Runner: Ubuntu 24.04 with PeerLoom's native Linux Xenia Canary fork, Xvfb 1280x720, PulseAudio null sink and Mesa Vulkan software rendering where available."
             echo
-            echo "> This is a best-effort emulator attempt. Xenia Canary's Linux runtime is experimental; a process surviving is not proof of playable gameplay or physical-GPU compatibility."
+            echo "> This is a best-effort emulator attempt using the PeerLoom native Linux fork of Xenia Canary (not the upstream release). Its Linux build is primarily tested on Vulkan/SDL, but remains an experimental emulator; a process surviving is not proof of playable gameplay or physical-GPU compatibility."
             echo
             if [ -f artifacts/xenia/xenia-result.json ]; then
               python3 - <<'PY'
@@ -387,6 +402,7 @@ jobs:
           path: |
             artifacts/xenia/
             xenia-canary/VERSION
+            xenia-canary/ASSET
             xenia-canary/xenia-canary-config.toml
             /tmp/xvfb.log
             /tmp/pulseaudio.log
