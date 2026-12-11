@@ -7,10 +7,13 @@
 // Keep this target independent of cocos2d-x until an Xbox renderer and the
 // required Cocos platform services have been implemented.
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <thread>
 
 #include "Box2D/Box2D.h"
+#include "FAudio.h"
 
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
@@ -151,6 +154,104 @@ bool runBox2DCheck()
         passed ? "PASS" : "FAIL",
         static_cast<double>(finalHeight),
         static_cast<double>(finalVelocity));
+    return passed;
+}
+
+bool runAudioCheck()
+{
+    // Generate a short stereo PCM tone through the same FAudio-Xenon/SDL3
+    // backend linked into the game. CI captures the emulator's host audio
+    // monitor, so this proves more than merely constructing the audio engine.
+    constexpr uint32_t sampleRate = 48000;
+    constexpr uint32_t channels = 2;
+    constexpr uint32_t frames = sampleRate;
+    constexpr float frequency = 523.25f;
+    static int16_t samples[frames * channels] = {};
+
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+        const float phase = 6.28318530718f * frequency *
+            static_cast<float>(frame) / static_cast<float>(sampleRate);
+        const int16_t sample = static_cast<int16_t>(std::sin(phase) * 6000.0f);
+        samples[frame * channels] = sample;
+        samples[frame * channels + 1] = sample;
+    }
+
+    FAudio* audio = nullptr;
+    FAudioVoice* masterVoice = nullptr;
+    FAudioSourceVoice* sourceVoice = nullptr;
+    bool passed = false;
+
+    if (FAudioCreate(&audio, 0, FAUDIO_DEFAULT_PROCESSOR) != FAUDIO_OK) {
+        xsdk_log_write("OpenWheelsXboxProbe: FAudioCreate FAIL");
+        return false;
+    }
+
+    if (FAudio_CreateMasteringVoice(
+            audio, &masterVoice, channels, sampleRate, 0, 0, nullptr) != FAUDIO_OK) {
+        xsdk_log_write("OpenWheelsXboxProbe: FAudio mastering voice FAIL");
+        FAudio_Release(audio);
+        return false;
+    }
+
+    if (FAudio_StartEngine(audio) != FAUDIO_OK) {
+        xsdk_log_write("OpenWheelsXboxProbe: FAudio_StartEngine FAIL");
+        FAudioVoice_DestroyVoice(masterVoice);
+        FAudio_Release(audio);
+        return false;
+    }
+
+    FAudioWaveFormatEx format = {};
+    format.wFormatTag = FAUDIO_FORMAT_PCM;
+    format.nChannels = static_cast<uint16_t>(channels);
+    format.nSamplesPerSec = sampleRate;
+    format.wBitsPerSample = 16;
+    format.nBlockAlign = static_cast<uint16_t>(channels * sizeof(int16_t));
+    format.nAvgBytesPerSec = sampleRate * format.nBlockAlign;
+    format.cbSize = 0;
+
+    if (FAudio_CreateSourceVoice(
+            audio, &sourceVoice, &format, 0, 2.0f, nullptr, nullptr, nullptr) != FAUDIO_OK) {
+        xsdk_log_write("OpenWheelsXboxProbe: FAudio source voice FAIL");
+    } else {
+        FAudioBuffer buffer = {};
+        buffer.Flags = FAUDIO_END_OF_STREAM;
+        buffer.AudioBytes = sizeof(samples);
+        buffer.pAudioData = reinterpret_cast<const uint8_t*>(samples);
+        buffer.PlayBegin = 0;
+        buffer.PlayLength = frames;
+        buffer.LoopBegin = 0;
+        buffer.LoopLength = 0;
+        buffer.LoopCount = 0;
+        buffer.pContext = nullptr;
+
+        if (FAudioSourceVoice_SubmitSourceBuffer(sourceVoice, &buffer, nullptr) == FAUDIO_OK &&
+            FAudioSourceVoice_Start(sourceVoice, 0, FAUDIO_COMMIT_NOW) == FAUDIO_OK) {
+            FAudioVoiceState state = {};
+            const auto deadline = std::chrono::steady_clock::now() +
+                std::chrono::seconds(4);
+            do {
+                FAudioSourceVoice_GetState(sourceVoice, &state, 0);
+                if (state.BuffersQueued == 0) {
+                    passed = true;
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            } while (std::chrono::steady_clock::now() < deadline);
+        }
+    }
+
+    if (sourceVoice != nullptr) {
+        (void)FAudioSourceVoice_Stop(sourceVoice, 0, FAUDIO_COMMIT_NOW);
+        (void)FAudioSourceVoice_FlushSourceBuffers(sourceVoice);
+        FAudioVoice_DestroyVoice(sourceVoice);
+    }
+    FAudioVoice_DestroyVoice(masterVoice);
+    (void)FAudio_StopEngine(audio);
+    FAudio_Release(audio);
+
+    xsdk_log_write(
+        "OpenWheelsXboxProbe: FAudio stereo PCM tone %s",
+        passed ? "PASS" : "FAIL");
     return passed;
 }
 
@@ -449,6 +550,7 @@ int main()
         static_cast<unsigned>(width),
         static_cast<unsigned>(height));
 
+    const bool audioPassed = runAudioCheck();
     const bool ran = run(width, height);
 
     // Drain queued draws before releasing the text resources they reference.
@@ -476,5 +578,5 @@ int main()
 
     const bool storageFlushed = !storageMounted || openwheels::xbox360::storage::unmount();
     xsdk_log_write("OpenWheelsXboxProbe: stopped");
-    return ran && gpuClosed && storageFlushed ? 0 : 1;
+    return ran && audioPassed && gpuClosed && storageFlushed ? 0 : 1;
 }
