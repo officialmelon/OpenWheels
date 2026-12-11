@@ -218,7 +218,7 @@ jobs:
           retention-days: 30
 
   xenia-canary:
-    name: Xenia Canary PeerLoom Linux fork smoke (virtual display, Vulkan and audio)
+    name: Xenia Canary upstream Linux smoke (virtual display, Vulkan and audio)
     needs: build
     # Xenia's Linux runtime is experimental and hosted runners expose only
     # software Vulkan. Keep this diagnostic non-blocking; its summary and
@@ -289,7 +289,7 @@ jobs:
           vulkaninfo --summary > "$RUNNER_TEMP/vulkaninfo.txt" 2>&1 || true
           cat "$RUNNER_TEMP/vulkaninfo.txt"
 
-      - name: Download Xenia Canary native Linux AppImage (PeerLoom fork)
+      - name: Download upstream Xenia Canary native Linux AppImage
         id: xenia-download
         shell: bash
         run: |
@@ -297,15 +297,15 @@ jobs:
           mkdir -p xenia-canary artifacts/xenia
           release_json="$RUNNER_TEMP/xenia-release.json"
           curl -fsSL --retry 3 \
-            https://api.github.com/repos/peerloomllc/xenia-canary/releases/latest \
+            https://api.github.com/repos/xenia-canary/xenia-canary/releases/latest \
             -o "$release_json"
           version="$(jq -r '.tag_name // "unknown"' "$release_json")"
-          asset="$(jq -c '.assets[]? | select(.name | endswith(".AppImage"))' "$release_json" | head -1)"
+          asset="$(jq -c '.assets[]? | select(.name == "xenia_canary_linux.AppImage")' "$release_json" | head -1)"
           asset_url="$(jq -r '.browser_download_url // empty' <<< "$asset")"
           expected_digest="$(jq -r '.digest // empty' <<< "$asset")"
           asset_name="$(jq -r '.name // empty' <<< "$asset")"
           if [ -z "$asset_url" ] || [ "$asset_url" = "null" ]; then
-            echo "PeerLoom Xenia Canary release $version has no Linux AppImage asset." | tee artifacts/xenia/download-status.txt
+            echo "Upstream Xenia Canary release $version has no xenia_canary_linux.AppImage asset." | tee artifacts/xenia/download-status.txt
             exit 1
           fi
           curl -fL --retry 3 "$asset_url" -o xenia-canary/xenia_canary.AppImage
@@ -334,6 +334,9 @@ jobs:
 
           [HID]
           hid = "sdl"
+
+          [UI]
+          headless = false
 
           [General]
           check_for_updates = false
@@ -373,9 +376,9 @@ jobs:
           {
             echo "## Xenia Canary runtime smoke"
             echo
-            echo "Runner: Ubuntu 24.04 with PeerLoom's native Linux Xenia Canary fork, Xvfb 1280x720, PulseAudio null sink and Mesa Vulkan software rendering where available."
+            echo "Runner: Ubuntu 24.04 with upstream Xenia Canary's native Linux AppImage, Xvfb 1280x720, PulseAudio null sink and Mesa Vulkan software rendering where available."
             echo
-            echo "> This is a best-effort emulator attempt using the PeerLoom native Linux fork of Xenia Canary (not the upstream release). Its Linux build is primarily tested on Vulkan/SDL, but remains an experimental emulator; a process surviving is not proof of playable gameplay or physical-GPU compatibility."
+            echo "> This is a best-effort attempt using the upstream Xenia Canary Linux AppImage. Linux support remains experimental; a process surviving is not proof of playable gameplay or physical-GPU compatibility."
             echo
             if [ -f artifacts/xenia/xenia-result.json ]; then
               python3 - <<'PY'
