@@ -14,7 +14,10 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import socket
+import struct
 import subprocess
+import threading
 import sys
 import time
 from typing import Any
@@ -55,6 +58,66 @@ def finish_capture(process: subprocess.Popen[bytes] | None, timeout: float = 12.
     if log:
         log.close()
     return return_code
+
+
+class GuestLogReceiver:
+    """Capture the XSDK net_log.txt UDP stream on loopback only."""
+
+    def __init__(self, output_dir: Path) -> None:
+        self.output_dir = output_dir
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.settimeout(0.25)
+        self.port = int(self.sock.getsockname()[1])
+        self._active_path: Path | None = None
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._receive, daemon=True)
+        self._thread.start()
+
+    def begin_title(self, label: str, xex: Path) -> Path:
+        # XSDK reads this beside the XEX and emits sequenced UDP log datagrams.
+        net_config = xex.parent / "net_log.txt"
+        net_config.write_text(f"127.0.0.1 {self.port}\n", encoding="ascii")
+        guest_log = self.output_dir / f"xenia-{label}-guest.log"
+        guest_log.write_text(
+            f"# XSDK guest log for {label}; loopback UDP port {self.port}\n",
+            encoding="utf-8",
+        )
+        with self._lock:
+            self._active_path = guest_log
+        return guest_log
+
+    def _receive(self) -> None:
+        while not self._stop.is_set():
+            try:
+                packet, peer = self.sock.recvfrom(4096)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if len(packet) < 4:
+                continue
+            sequence = struct.unpack("!I", packet[:4])[0]
+            message = packet[4:].decode("utf-8", errors="replace")
+            with self._lock:
+                path = self._active_path
+            if path is not None:
+                try:
+                    with path.open("a", encoding="utf-8") as stream:
+                        stream.write(f"[{sequence:06d} from {peer[0]}] {message}")
+                        if not message.endswith("\n"):
+                            stream.write("\n")
+                except OSError:
+                    pass
+
+    def close(self) -> None:
+        self._stop.set()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        self._thread.join(timeout=1.0)
 
 
 def make_virtual_gamepad() -> tuple[Any | None, str]:
@@ -142,6 +205,7 @@ def run_title(
     seconds: int,
     display: str,
     audio_monitor: str,
+    guest_logs: GuestLogReceiver,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "title": label,
@@ -158,6 +222,9 @@ def run_title(
     # artifact path before changing cwd so logs and captures stay under output.
     host_log = (out_dir / f"{stem}-host.log").resolve()
     xenia_log = (out_dir / f"{stem}-emulator.log").resolve()
+    guest_log = guest_logs.begin_title(label, xex)
+    result["guest_log"] = str(guest_log)
+    result["guest_log_channel"] = "loopback UDP via XSDK net_log.txt"
     video_file = (out_dir / f"{stem}-display.mp4").resolve()
     audio_file = (out_dir / f"{stem}-audio.wav").resolve()
     screenshot = (out_dir / f"{stem}-screenshot.png").resolve()
@@ -314,13 +381,17 @@ def run_title(
         result["emulator_log"] = str(xenia_log) if xenia_log.exists() else None
         result["host_log"] = str(host_log) if host_log.exists() else None
 
-    if xenia_log.exists():
-        lines = xenia_log.read_text(encoding="utf-8", errors="replace").splitlines()
-    elif host_log.exists():
-        lines = host_log.read_text(encoding="utf-8", errors="replace").splitlines()
-    else:
-        lines = []
-    text = "\n".join(lines)
+    log_parts: list[str] = []
+    for path in (guest_log, xenia_log, host_log):
+        if path.is_file():
+            log_parts.append(path.read_text(encoding="utf-8", errors="replace"))
+    guest_text = (
+        guest_log.read_text(encoding="utf-8", errors="replace")
+        if guest_log.is_file() else ""
+    )
+    text = "\n".join(log_parts)
+    result["guest_log_lines"] = len(guest_text.splitlines())
+    result["audio_non_silent"] = bool(result.get("audio_rms") and result["audio_rms"] > 100.0)
     result["probe_markers"] = {
         "box2d": "OpenWheelsXboxProbe: Box2D floor test PASS" in text,
         "xenos_render_target": "OpenWheelsXboxProbe: Xenos colour render target PASS" in text,
@@ -334,6 +405,7 @@ def run_title(
             "controller_connected": "OpenWheelsXboxRuntimeProbe: controller connected on port 0" in text,
             "controller_a": "OpenWheelsXboxRuntimeProbe: controller A pressed" in text,
             "controller_back": "OpenWheelsXboxRuntimeProbe: controller BACK received" in text,
+            "checks_complete": "OpenWheelsXboxRuntimeProbe: checks PASS" in text,
         }
     return result
 
@@ -351,6 +423,7 @@ def main() -> int:
     args = parser.parse_args()
 
     args.output.mkdir(parents=True, exist_ok=True)
+    guest_logs = GuestLogReceiver(args.output)
     result: dict[str, Any] = {
         "emulator_distribution": "upstream Xenia Canary native Linux AppImage",
         "xenia_path": str(args.xenia.resolve()),
@@ -380,6 +453,7 @@ def main() -> int:
             args.runtime_probe_seconds,
             os.environ.get("DISPLAY", ":99"),
             os.environ.get("XENIA_AUDIO_MONITOR", "xenia_sink.monitor"),
+            guest_logs,
         )
         result["titles"].append(runtime_result)
 
@@ -387,6 +461,7 @@ def main() -> int:
         "probe", args.probe, args.xenia, args.output, args.seconds,
         os.environ.get("DISPLAY", ":99"),
         os.environ.get("XENIA_AUDIO_MONITOR", "xenia_sink.monitor"),
+        guest_logs,
     )
     result["titles"].append(probe_result)
 
@@ -398,6 +473,7 @@ def main() -> int:
         "game", args.game, args.xenia, args.output, game_seconds,
         os.environ.get("DISPLAY", ":99"),
         os.environ.get("XENIA_AUDIO_MONITOR", "xenia_sink.monitor"),
+        guest_logs,
     )
     result["titles"].append(game_result)
 
@@ -405,9 +481,9 @@ def main() -> int:
     runtime_markers = runtime_result.get("runtime_markers", {}) if runtime_result else {}
     runtime_checks_passed = bool(
         runtime_result is not None and
-        runtime_result.get("return_code") == 0 and
         all(runtime_markers.get(key, False) for key in
-            ("box2d", "storage_read_write", "faudio_pcm"))
+            ("box2d", "storage_read_write", "faudio_pcm", "checks_complete")) and
+        runtime_result.get("audio_non_silent", False)
     )
     result["runtime_checks_passed"] = runtime_checks_passed
     result["runtime_controller_input_observed"] = bool(
@@ -430,9 +506,11 @@ def main() -> int:
         result["status"] = "no_successful_checks_observed"
     result["probe_guest_log_observed"] = probe_observed
     result["interpretation"] = (
-        "See per-title status and guest log markers. A running process alone "
-        "is only a smoke observation; Xenia may not support every XSDK path."
+        "XSDK guest logs are captured through a loopback-only UDP receiver. "
+        "Runtime checks require explicit guest PASS markers plus non-silent audio; "
+        "process survival alone is not a pass."
     )
+    guest_logs.close()
     write_json(args.output / "xenia-result.json", result)
     print(json.dumps(result, indent=2))
     return 0
