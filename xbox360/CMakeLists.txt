@@ -543,6 +543,7 @@ target_compile_options(OpenWheelsXboxProbe PRIVATE
 )
 target_include_directories(OpenWheelsXboxProbe PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../src"
+    "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FAudio-xenon/include"
 )
 target_sources(OpenWheelsXboxProbe PRIVATE
     $<TARGET_OBJECTS:OpenWheelsXboxStorage>
