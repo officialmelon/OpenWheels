@@ -154,11 +154,13 @@ def run_title(
         return result
 
     stem = f"xenia-{label}"
-    host_log = out_dir / f"{stem}-host.log"
-    xenia_log = out_dir / f"{stem}-emulator.log"
-    video_file = out_dir / f"{stem}-display.mp4"
-    audio_file = out_dir / f"{stem}-audio.wav"
-    screenshot = out_dir / f"{stem}-screenshot.png"
+    # Xenia runs with cwd set to the AppImage directory. Resolve every
+    # artifact path before changing cwd so logs and captures stay under output.
+    host_log = (out_dir / f"{stem}-host.log").resolve()
+    xenia_log = (out_dir / f"{stem}-emulator.log").resolve()
+    video_file = (out_dir / f"{stem}-display.mp4").resolve()
+    audio_file = (out_dir / f"{stem}-audio.wav").resolve()
+    screenshot = (out_dir / f"{stem}-screenshot.png").resolve()
 
     pad, pad_message = make_virtual_gamepad()
     result["controller"] = pad_message
@@ -175,16 +177,22 @@ def run_title(
         "-f", "pulse", "-i", audio_monitor, "-t", str(seconds),
         "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", str(audio_file),
     ]
-    video_recorder = run_capture(video_cmd, out_dir / f"{stem}-video-capture.log")
-    audio_recorder = run_capture(audio_cmd, out_dir / f"{stem}-audio-capture.log")
+    video_recorder = run_capture(video_cmd, (out_dir / f"{stem}-video-capture.log").resolve())
+    audio_recorder = run_capture(audio_cmd, (out_dir / f"{stem}-audio-capture.log").resolve())
 
     env = os.environ.copy()
     env["DISPLAY"] = display
     env.setdefault("SDL_AUDIODRIVER", "pulseaudio")
     env["PULSE_SINK"] = "xenia_sink"
-    # Run from the emulator directory for adjacent config/data files,
-    # but use an absolute executable path so cwd cannot duplicate its prefix.
-    command = [
+    # Keep GTK on the virtual X11 display and avoid querying an unavailable
+    # desktop accessibility bus on the hosted runner.
+    env["GDK_BACKEND"] = "x11"
+    env["NO_AT_BRIDGE"] = "1"
+    env["GTK_A11Y"] = "none"
+
+    # Run from the emulator directory for adjacent config/data files, while
+    # using absolute paths for both the executable and diagnostics.
+    emulator_command = [
         str(xenia.resolve()),
         "--gpu=vulkan",
         "--apu=sdl",
@@ -193,6 +201,20 @@ def run_title(
         "--log_level=3",
         str(xex.resolve()),
     ]
+    debugger = shutil.which("gdb") if os.environ.get("XENIA_GDB_TRACE") == "1" else None
+    if debugger:
+        command = [
+            debugger, "-q", "--batch", "--return-child-result",
+            "-ex", "set pagination off",
+            "-ex", "set confirm off",
+            "-ex", "set debuginfod enabled off",
+            "-ex", "run",
+            "-ex", "thread apply all bt full",
+            "--args", *emulator_command,
+        ]
+        result["debugger"] = "gdb"
+    else:
+        command = emulator_command
     result["command"] = command
 
     process = None
