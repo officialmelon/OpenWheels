@@ -292,6 +292,8 @@ bool run(uint32_t width, uint32_t height)
         // Establish renderer state for the presentation target before drawing.
         if (!openwheels::xbox360::renderer::setPresentationTarget(width, height)) {
             xsdk_log_write("OpenWheelsXboxProbe: presentation target bind failed");
+            // Close the buffer acquired above before leaving the frame loop.
+            xsdk_present_end();
             frameLoopHealthy = false;
             break;
         }
@@ -303,7 +305,8 @@ bool run(uint32_t width, uint32_t height)
             renderTargetChecked = true;
         }
         if (!drawDemoQuad()) {
-            xsdk_log_write("OpenWheelsXboxProbe: solid triangle batch failed");
+            xsdk_log_write("OpenWheelsXboxProbe: demo geometry submission failed");
+            frameLoopHealthy = false;
         }
         if (g_renderTargetTexture != openwheels::xbox360::renderer::kInvalidTexture && !drawRenderTargetPreview()) {
             xsdk_log_write("OpenWheelsXboxProbe: render target preview draw failed");
@@ -337,6 +340,11 @@ bool run(uint32_t width, uint32_t height)
             height,
             backgroundColour(input.gamepad));
         xsdk_present_end();
+
+        // Present the diagnostic failure frame once, then return a failing
+        // process status instead of reporting success or waiting for BACK.
+        if (!frameLoopHealthy)
+            break;
     }
 
     if (rumbling) {
