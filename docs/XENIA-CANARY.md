@@ -87,3 +87,23 @@ This MCP server is intended for local interactive testing. GitHub-hosted
 Actions runners are short-lived and are not exposed as a persistent MCP
 endpoint; the CI job therefore uploads evidence instead of opening a remote
 control port.
+
+
+## Latest emulator evidence (December 12, 2026)
+
+The upstream Linux AppImage was exercised in
+[workflow run 48858176490](https://github.com/radmanplays/OpenWheels/actions/runs/48858176490)
+using Xvfb, lavapipe Vulkan, PulseAudio and a virtual uinput gamepad. All
+three XEX processes launched and survived their observation windows. The
+non-graphics runtime probe created, wrote, read and removed a file under the
+XAM save package; Xenia's log shows the save mount and flush calls completing.
+The host audio capture during that probe was non-silent (RMS 524.17).
+
+This is not a successful port validation: the XSDK guest log channel did not
+deliver its UDP log stream to the runner, the controller A/BACK events were
+not observed by the guest, the direct Xenos probe emitted repeated unknown-GPU-
+register warnings and no guest PASS markers, and the game capture remained
+black. The game was launched without the proprietary asset bundle. The
+workflow is being improved to collect XSDK's fallback title log from Xenia's
+writable `cache:` mount so the next run can report guest checks rather than
+relying on process survival.
