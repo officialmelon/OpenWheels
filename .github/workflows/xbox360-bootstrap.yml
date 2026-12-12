@@ -327,6 +327,8 @@ jobs:
           printf '%s\n' "$version" > xenia-canary/VERSION
           printf '%s\n' "$asset_name" > xenia-canary/ASSET
           echo "XENIA_CANARY_VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/xenia-storage" "$RUNNER_TEMP/xenia-cache" "$RUNNER_TEMP/xenia-content"
+          echo "XENIA_GUEST_CACHE_DIR=$RUNNER_TEMP/xenia-cache" >> "$GITHUB_ENV"
           cat > xenia-canary/xenia-canary-config.toml <<'EOF'
           [APU]
           apu = "sdl"
@@ -344,6 +346,12 @@ jobs:
           [General]
           check_for_updates = false
           discord = false
+
+          [Storage]
+          storage_root = "${{ runner.temp }}/xenia-storage"
+          cache_root = "${{ runner.temp }}/xenia-cache"
+          content_root = "${{ runner.temp }}/xenia-content"
+          mount_cache = true
 
           [Logging]
           log_level = 3
@@ -369,7 +377,7 @@ jobs:
             --probe xex/OpenWheelsXboxProbe.xex \
             --game xex/OpenWheelsXboxGame.xex \
             --output artifacts/xenia \
-            --runtime-probe-seconds 18 \
+            --runtime-probe-seconds 24 \
             --seconds 32
 
       - name: Summarize emulator observations
@@ -425,6 +433,8 @@ jobs:
             xenia-canary/VERSION
             xenia-canary/ASSET
             xenia-canary/xenia-canary-config.toml
+            ${{ runner.temp }}/xenia-cache/
+            ${{ runner.temp }}/xenia-storage/
             /tmp/xvfb.log
             /tmp/pulseaudio.log
             ${{ runner.temp }}/vulkaninfo.txt
