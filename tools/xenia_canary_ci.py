@@ -389,8 +389,21 @@ def run_title(
         guest_log.read_text(encoding="utf-8", errors="replace")
         if guest_log.is_file() else ""
     )
-    text = "\n".join(log_parts)
+    # Xenia's cache: device is writable even when game: (the mounted title
+    # image) is read-only. XSDK falls back to cache:<title>.log, which is more
+    # reliable in Xenia than the optional UDP net_log path.
+    cache_root = os.environ.get("XENIA_GUEST_CACHE_DIR")
+    guest_file_log = Path(cache_root) / f"{xex.stem}.log" if cache_root else None
+    guest_file_text = ""
+    if guest_file_log is not None and guest_file_log.is_file():
+        try:
+            guest_file_text = guest_file_log.read_text(encoding="utf-8", errors="replace")
+            result["guest_file_log"] = str(guest_file_log)
+        except OSError as exc:
+            result["guest_file_log_error"] = str(exc)
+    text = "\n".join(log_parts + ([guest_file_text] if guest_file_text else []))
     result["guest_log_lines"] = len(guest_text.splitlines())
+    result["guest_file_log_lines"] = len(guest_file_text.splitlines())
     result["audio_non_silent"] = bool(result.get("audio_rms") and result["audio_rms"] > 100.0)
     result["probe_markers"] = {
         "box2d": "OpenWheelsXboxProbe: Box2D floor test PASS" in text,
