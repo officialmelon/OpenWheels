@@ -264,3 +264,24 @@ Useful references:
 - [Xbox CMake project](../xbox360/CMakeLists.txt)
 - [Cocos patch script](../tools/patch_cocos_xbox360.py)
 - [Xbox asset staging tool](../tools/prepare_xbox_assets.py)
+
+
+## Latest upstream Xenia attempt
+
+[Run 48858176490](https://github.com/radmanplays/OpenWheels/actions/runs/48858176490)
+successfully started all three XEX processes in upstream Xenia Canary 47c5fe5.
+The non-graphics runtime probe exercised XAM save-package create/write/read/
+delete/flush operations in Xenia's `save:` mount, and its host-side PulseAudio
+capture was non-silent (RMS 524.17). These observations do not prove all
+runtime checks passed: the guest UDP log receiver saw no guest messages,
+controller input was not observed, and no explicit guest PASS markers were
+collected. The direct Xenos probe produced no verified render-target pass;
+the Xenia log reported repeated unknown GPU register reads. The game capture
+was black and no proprietary game assets were supplied. This is emulator
+launch evidence, not a playable-game or hardware pass.
+
+The title's XAM save mount is the persistent writable path. When it cannot be
+mounted, the port now uses the emulator/console `cache:` drive for temporary
+settings rather than trying to create files under the read-only `game:`
+title image. The CI runner mounts Xenia's cache to a known directory and
+collects the title log written there.
