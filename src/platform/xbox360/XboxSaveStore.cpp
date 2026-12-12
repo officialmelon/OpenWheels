@@ -21,8 +21,10 @@ constexpr char kSaveDrive[] = "save";
 constexpr char kSavePackage[] = "OpenWheelsData";
 constexpr char kWritableDirectory[] = "save:/OpenWheels";
 constexpr char kWritableDirectoryWithSlash[] = "save:/OpenWheels/";
-constexpr char kFallbackWritableDirectory[] = "game:/userdata";
-constexpr char kFallbackWritableDirectoryWithSlash[] = "game:/userdata/";
+// game: is the read-only title image. cache: is writable but temporary;
+// the XAM save package above remains the persistent primary location.
+constexpr char kFallbackWritableDirectory[] = "cache:/OpenWheels";
+constexpr char kFallbackWritableDirectoryWithSlash[] = "cache:/OpenWheels/";
 
 XsdkSave g_save = {};
 bool g_mounted = false;
@@ -34,9 +36,8 @@ bool verifyWritableDirectory(const char* path)
     if (stat(path, &info) != 0 || !S_ISDIR(info.st_mode))
         return false;
 
-    // A successful stat only proves this is a directory. On the game: fallback
-    // drive it may still be read-only, so prove create/write/close/unlink work
-    // before returning it as FileUtils' writable path.
+    // A successful stat only proves this is a directory. Prove create/write/
+    // close/unlink work before returning it as FileUtils' writable path.
     for (uint32_t attempt = 0; attempt < 8; ++attempt)
     {
         const std::string probeDirectory =
@@ -70,7 +71,8 @@ bool verifyWritableDirectory(const char* path)
 
 void useFallbackWritablePath()
 {
-    // Never report a path as writable until both creation and validation succeed.
+    // cache: is a non-persistent fallback; never claim it is writable until
+    // both directory creation and a real write/read/remove cycle succeed.
     g_writablePath.clear();
     if (mkdir(kFallbackWritableDirectory, 0777) != 0 && errno != EEXIST)
     {
