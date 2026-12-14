@@ -356,8 +356,9 @@ def patch_texture2d(path: Path) -> None:
                 r = g = b = src[0]; a = src[1]; break;
             case Texture2D::PixelFormat::RGB565:
             {
-                uint16_t value;
-                std::memcpy(&value, src, sizeof(value));
+                // PVR packed pixels are serialized as little-endian 16-bit words.
+                const uint16_t value = static_cast<uint16_t>(src[0]) |
+                    (static_cast<uint16_t>(src[1]) << 8);
                 r = static_cast<uint8_t>(((value >> 11) & 0x1f) * 255 / 31);
                 g = static_cast<uint8_t>(((value >> 5) & 0x3f) * 255 / 63);
                 b = static_cast<uint8_t>((value & 0x1f) * 255 / 31);
@@ -365,8 +366,9 @@ def patch_texture2d(path: Path) -> None:
             }
             case Texture2D::PixelFormat::RGBA4444:
             {
-                uint16_t value;
-                std::memcpy(&value, src, sizeof(value));
+                // PVR packed pixels are serialized as little-endian 16-bit words.
+                const uint16_t value = static_cast<uint16_t>(src[0]) |
+                    (static_cast<uint16_t>(src[1]) << 8);
                 r = static_cast<uint8_t>(((value >> 12) & 0x0f) * 17);
                 g = static_cast<uint8_t>(((value >> 8) & 0x0f) * 17);
                 b = static_cast<uint8_t>(((value >> 4) & 0x0f) * 17);
@@ -375,8 +377,9 @@ def patch_texture2d(path: Path) -> None:
             }
             case Texture2D::PixelFormat::RGB5A1:
             {
-                uint16_t value;
-                std::memcpy(&value, src, sizeof(value));
+                // PVR packed pixels are serialized as little-endian 16-bit words.
+                const uint16_t value = static_cast<uint16_t>(src[0]) |
+                    (static_cast<uint16_t>(src[1]) << 8);
                 r = static_cast<uint8_t>(((value >> 11) & 0x1f) * 255 / 31);
                 g = static_cast<uint8_t>(((value >> 6) & 0x1f) * 255 / 31);
                 b = static_cast<uint8_t>(((value >> 1) & 0x1f) * 255 / 31);
@@ -438,7 +441,8 @@ def patch_texture2d(path: Path) -> None:
         "    _contentSize = Size(static_cast<float>(pixelsWide), static_cast<float>(pixelsHigh));\n"
         "    _pixelsWide = pixelsWide;\n"
         "    _pixelsHigh = pixelsHigh;\n"
-        "    _pixelFormat = PixelFormat::RGBA8888;\n"
+        "    // Keep Cocos source format: glyph-atlas updates still arrive in that format.\n"
+        "    _pixelFormat = pixelFormat;\n"
         "    _maxS = 1.0f;\n"
         "    _maxT = 1.0f;\n"
         "    _hasMipmaps = false;\n"
@@ -465,10 +469,22 @@ def patch_texture2d(path: Path) -> None:
         "#if defined(OW_XBOX360)\n"
         "    if (_name == 0 || data == nullptr || width <= 0 || height <= 0)\n"
         "        return false;\n"
+        "    size_t sourceBytesPerPixel = 0;\n"
+        "    switch (_pixelFormat) {\n"
+        "    case PixelFormat::RGBA8888: case PixelFormat::BGRA8888: sourceBytesPerPixel = 4; break;\n"
+        "    case PixelFormat::RGB888: sourceBytesPerPixel = 3; break;\n"
+        "    case PixelFormat::A8: case PixelFormat::I8: sourceBytesPerPixel = 1; break;\n"
+        "    case PixelFormat::AI88: case PixelFormat::RGB565: case PixelFormat::RGBA4444: case PixelFormat::RGB5A1: sourceBytesPerPixel = 2; break;\n"
+        "    default: return false;\n"
+        "    }\n"
+        "    const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);\n"
+        "    if (pixelCount > static_cast<size_t>(-1) / sourceBytesPerPixel) return false;\n"
+        "    std::vector<uint8_t> rgba;\n"
+        "    if (!xboxConvertPixelsToRgba(static_cast<const unsigned char*>(data), pixelCount * sourceBytesPerPixel, _pixelFormat, width, height, rgba)) return false;\n"
         "    return openwheels::xbox360::renderer::updateTextureRGBA(\n"
         "        _name, static_cast<uint32_t>(offsetX), static_cast<uint32_t>(offsetY),\n"
         "        static_cast<uint32_t>(width), static_cast<uint32_t>(height),\n"
-        "        static_cast<const uint8_t*>(data), static_cast<uint32_t>(width) * 4u);\n"
+        "        rgba.data(), static_cast<uint32_t>(width) * 4u);\n"
         "#else\n",
         "Texture2D::updateWithData Xenos implementation",
     )
@@ -612,7 +628,8 @@ def patch_configuration(path: Path) -> None:
         "    _supportsATITC = false;\n"
         "    _supportsPVRTC = false;\n"
         "    _supportsNPOT = true;\n"
-        "    _supportsBGRA8888 = false;\n"
+        # BGRA source assets are converted to RGBA by xboxConvertPixelsToRgba.
+        "    _supportsBGRA8888 = true;\n"
         "    _supportsDiscardFramebuffer = false;\n"
         "    _supportsShareableVAO = false;\n"
         "    _supportsOESMapBuffer = false;\n"
@@ -1853,18 +1870,57 @@ def patch_engine_platform(cocos: Path) -> None:
     )
     device.write_text(source, encoding="utf-8")
 
+
+def patch_image(cocos: Path) -> None:
+    """Keep PNG RGBA bytes in channel order on the big-endian Xbox CPU.
+
+    Cocos' stock premultipliedAlpha() packs RGBA into a uint32_t using a
+    little-endian word layout. On PowerPC big-endian, that writes A,B,G,R
+    bytes into the decoded image before Texture2D sees it. Process channels
+    individually on Xbox so the texture bridge receives R,G,B,A bytes.
+    """
+    path = cocos / "cocos/platform/CCImage.cpp"
+    source = path.read_text(encoding="utf-8")
+    old = (
+        "    unsigned int* fourBytes = (unsigned int*)_data;\n"
+        "    for(int i = 0; i < _width * _height; i++)\n"
+        "    {\n"
+        "        unsigned char* p = _data + i * 4;\n"
+        "        fourBytes[i] = CC_RGB_PREMULTIPLY_ALPHA(p[0], p[1], p[2], p[3]);\n"
+        "    }\n"
+    )
+    xbox = (
+        "#if defined(OW_XBOX360)\n"
+        "    for (int i = 0; i < _width * _height; ++i)\n"
+        "    {\n"
+        "        unsigned char* p = _data + i * 4;\n"
+        "        const unsigned int alpha = p[3];\n"
+        "        p[0] = static_cast<unsigned char>((static_cast<unsigned int>(p[0]) * (alpha + 1u)) >> 8);\n"
+        "        p[1] = static_cast<unsigned char>((static_cast<unsigned int>(p[1]) * (alpha + 1u)) >> 8);\n"
+        "        p[2] = static_cast<unsigned char>((static_cast<unsigned int>(p[2]) * (alpha + 1u)) >> 8);\n"
+        "    }\n"
+        "#else\n"
+        + old
+        + "#endif\n"
+    )
+    if source.count(old) != 1:
+        raise RuntimeError("Xbox PNG byte-order fix: original packed-word premultiplication not found uniquely")
+    source = source.replace(old, xbox, 1)
+    path.write_text(source, encoding="utf-8")
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v3"
+    marker = cocos / ".openwheels-xbox360-patched-v4"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
+        cocos / ".openwheels-xbox360-patched-v3",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v3 already applied")
+        print("Cocos XSDK/Xenos patch v4 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -1887,7 +1943,8 @@ def main() -> None:
     clipping_rectangle_header = cocos / "cocos/2d/CCClippingRectangleNode.h"
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
     network_downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
-    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout, network_downloader)
+    image = cocos / "cocos/platform/CCImage.cpp"
+    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout, network_downloader, image)
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
@@ -1901,6 +1958,7 @@ def main() -> None:
     patch_renderer(renderer)
     patch_renderer_init(renderer)
     patch_texture2d(texture)
+    patch_image(cocos)
     patch_glview(glview)
     patch_director(director)
     patch_configuration(configuration)
@@ -1913,8 +1971,8 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v3\\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v4\\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, big-endian PNG, texture atlas, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
