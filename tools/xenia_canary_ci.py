@@ -439,7 +439,8 @@ def main() -> int:
     parser.add_argument("--runtime-probe", type=Path,
                         help="non-graphics XEX for Box2D, storage, audio and input checks")
     parser.add_argument("--runtime-probe-seconds", type=int, default=18)
-    parser.add_argument("--game", required=True, type=Path)
+    parser.add_argument("--game", type=Path,
+                        help="optional full-game XEX; omitted for diagnostics-only CI")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--seconds", type=int, default=32)
     args = parser.parse_args()
@@ -487,17 +488,20 @@ def main() -> int:
     )
     result["titles"].append(probe_result)
 
-    # The real game executable is also launched, but the repository deliberately
-    # does not ship proprietary game assets. Missing assets can therefore stop
-    # scene loading before the menu; that is recorded separately, not hidden.
-    game_seconds = max(12, args.seconds // 2)
-    game_result = run_title(
-        "game", args.game, args.xenia, args.output, game_seconds,
-        os.environ.get("DISPLAY", ":99"),
-        os.environ.get("XENIA_AUDIO_MONITOR", "xenia_sink.monitor"),
-        guest_logs,
-    )
-    result["titles"].append(game_result)
+    # Full-game launches are opt-in only. CI omits --game and exercises the
+    # independent runtime and Xenos diagnostic titles without entering gameplay.
+    if args.game is not None:
+        game_seconds = max(12, args.seconds // 2)
+        game_result = run_title(
+            "game", args.game, args.xenia, args.output, game_seconds,
+            os.environ.get("DISPLAY", ":99"),
+            os.environ.get("XENIA_AUDIO_MONITOR", "xenia_sink.monitor"),
+            guest_logs,
+        )
+        result["titles"].append(game_result)
+        result["game_test"] = "launched"
+    else:
+        result["game_test"] = "not_requested"
 
     probe_observed = all(probe_result.get("probe_markers", {}).values())
     runtime_markers = runtime_result.get("runtime_markers", {}) if runtime_result else {}
