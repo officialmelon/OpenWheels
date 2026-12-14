@@ -6,6 +6,15 @@ It downloads the latest native Linux AppImage from the
 then launches both the diagnostic probe XEX and the game XEX. The workflow
 selects the exact `xenia_canary_linux.AppImage` release asset and verifies it
 against the SHA-256 digest in the GitHub release metadata when one is published.
+When both GitHub asset endpoints return an error such as HTTP 403, the
+workflow also tries the SourceForge mirror for the same short commit tag.
+That mirror is not affiliated with Xenia Canary; it is accepted only when its
+download hashes exactly to the SHA-256 digest published by the upstream
+GitHub release. The AppImage is additionally checked to be an x86-64 ELF
+binary before it can run. If the mirror or digest check cannot be satisfied,
+the workflow records a skipped emulator launch instead of failing before
+diagnostics are uploaded.
+
 Linux support is experimental, so this job remains diagnostic rather than a
 release gate.
 
