@@ -258,9 +258,17 @@ collects the title log written there.
 
 ### Latest Xenia CI attempt (December 14, 2026)
 
-The latest optional Xenia Canary attempt is
-[workflow run 49352942405](https://github.com/radmanplays/OpenWheels/actions/runs/49352942405).
-It downloaded the XEX artifact but failed to retrieve the upstream Linux AppImage
-(`curl: HTTP 403`) before launching the emulator. No guest probe/game results
-were collected for this run. This is an infrastructure/download failure, not
-evidence that the title booted or failed inside Xenia.
+[Workflow run 49364970869](https://github.com/radmanplays/OpenWheels/actions/runs/49364970869)
+built the PR-head game and both probes successfully, but the optional Xenia
+job received HTTP 403 from both GitHub release-asset download routes before
+launching the emulator. No guest probe/game results were collected. This is
+a download failure, not evidence that the title booted or failed inside Xenia.
+
+The workflow has since been updated to try the same-tag SourceForge mirror
+only when upstream GitHub downloads fail and only when the upstream release
+metadata provides a SHA-256 digest that the downloaded file matches. It also
+checks the AppImage's x86-64 ELF type and reports a clean skipped launch when
+no verified binary is available. The runtime-probe input driver now sends BACK
+inside its 18-second controller-observation window, rather than after that
+window has closed. The updated workflow still needs a fresh Actions run to
+verify the fallback path end-to-end.
