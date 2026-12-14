@@ -1,4 +1,5 @@
 #include "LevelSelectMenu.h"
+#include "2d/CCClippingRectangleNode.h"
 #include "LevelSession.h"  // EDITOR (iOS port): user levels (src/editor/persistence)
 
 #include "CharacterSelectLayer.h"
@@ -111,11 +112,9 @@ void LevelSelectMenu::onEnter()
     Size visibleSize = Director::getInstance()->getVisibleSize();
     Vec2 origin = Director::getInstance()->getVisibleOrigin();
 
-    // Everything scrolling sideways is clipped to the visible rect.
-    Sprite* stencil = Sprite::create();
-    stencil->setTextureRect(Rect(origin, visibleSize));
-    stencil->setPosition(visibleSize / 2.0f);
-    _clippingNode = ClippingNode::create(stencil);
+    // The original stencil is a plain rectangle. Use the native scissor-backed
+    // clip node so this works on platforms without OpenGL stencil support.
+    _clippingNode = ClippingRectangleNode::create(Rect(origin, visibleSize));
     _clippingNode->setContentSize(getContentSize());
     addChild(_clippingNode);
 
