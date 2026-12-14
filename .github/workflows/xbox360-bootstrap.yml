@@ -226,9 +226,8 @@ jobs:
     name: Xenia Canary upstream Linux smoke (virtual display, Vulkan and audio)
     needs: build
     # Xenia's Linux runtime is experimental and hosted runners expose only
-    # software Vulkan. Keep this diagnostic non-blocking; its summary and
-    # artifacts distinguish unsupported/failed launches from observed runs.
-    continue-on-error: true
+    # software Vulkan. The guest run is diagnostic; setup errors are visible,
+    # while an unavailable upstream binary is reported as a clean skip.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -302,10 +301,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p xenia-canary artifacts/xenia
+          printf 'available=false\n' >> "$GITHUB_OUTPUT"
           release_json="$RUNNER_TEMP/xenia-release.json"
-          curl -fsSL --retry 3 \
+          if ! curl -fsSL --retry 3 \
             https://api.github.com/repos/xenia-canary/xenia-canary/releases/latest \
-            -o "$release_json"
+            -o "$release_json"; then
+            echo "Could not retrieve upstream Xenia Canary release metadata; emulator run skipped." | tee artifacts/xenia/download-status.txt
+            exit 0
+          fi
+
           version="$(jq -r '.tag_name // "unknown"' "$release_json")"
           asset="$(jq -c '.assets[]? | select(.name == "xenia_canary_linux.AppImage")' "$release_json" | head -1)"
           asset_id="$(jq -r '.id // empty' <<< "$asset")"
@@ -313,42 +317,84 @@ jobs:
           expected_digest="$(jq -r '.digest // empty' <<< "$asset")"
           asset_name="$(jq -r '.name // empty' <<< "$asset")"
           if [ -z "$asset_id" ] || [ -z "$asset_url" ]; then
-            echo "Upstream Xenia Canary release $version has no xenia_canary_linux.AppImage asset." | tee artifacts/xenia/download-status.txt
-            exit 1
+            echo "Upstream Xenia Canary release $version has no xenia_canary_linux.AppImage asset; emulator run skipped." | tee artifacts/xenia/download-status.txt
+            exit 0
           fi
 
-          # Prefer the release-assets API with the workflow token. This avoids
-          # unauthenticated browser-download redirects that can return HTTP 403
-          # from hosted runners. Fall back to the public browser URL if needed.
           asset_api_url="https://api.github.com/repos/xenia-canary/xenia-canary/releases/assets/$asset_id"
           appimage_path="xenia-canary/xenia_canary.AppImage"
-          if ! curl -fL --retry 3 --retry-all-errors --retry-delay 2 \
+          download_source=""
+
+          # Some hosted-runner networks return HTTP 403 for GitHub's release
+          # asset CDN. Try the authenticated API and normal release URL first.
+          rm -f "$appimage_path"
+          if curl -fL --retry 2 --retry-delay 2 \
             -H "Accept: application/octet-stream" \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "$asset_api_url" -o "$appimage_path"; then
-            echo "Authenticated release-asset API download failed; trying the public release URL."
-            curl -fL --retry 3 --retry-all-errors --retry-delay 2 \
+            download_source="github-release-assets-api"
+          else
+            rm -f "$appimage_path"
+            echo "GitHub release-asset API download failed; trying the public release URL."
+            if curl -fL --retry 2 --retry-delay 2 \
               -H "Accept: application/octet-stream" \
-              "$asset_url" -o "$appimage_path"
+              "$asset_url" -o "$appimage_path"; then
+              download_source="github-browser-download"
+            else
+              rm -f "$appimage_path"
+              # SourceForge mirrors the upstream releases under the short
+              # commit prefix. Use it only when GitHub published a digest,
+              # then require an exact SHA-256 match before executing the file.
+              if [[ "$expected_digest" != sha256:* ]]; then
+                echo "GitHub release downloads failed and release metadata has no SHA-256 digest; refusing an unverified mirror. Emulator run skipped." | tee artifacts/xenia/download-status.txt
+                exit 0
+              fi
+              mirror_tag="${version%%_*}"
+              mirror_url="https://sourceforge.net/projects/xenia-canary.mirror/files/${mirror_tag}/xenia_canary_linux.AppImage/download"
+              echo "GitHub download endpoints failed; trying the SourceForge mirror for upstream tag $version."
+              if curl -fL --retry 2 --retry-delay 2 "$mirror_url" -o "$appimage_path"; then
+                download_source="sourceforge-mirror"
+              else
+                rm -f "$appimage_path"
+                echo "Xenia Canary AppImage unavailable from GitHub and the SourceForge mirror for $version; emulator run skipped." | tee artifacts/xenia/download-status.txt
+                exit 0
+              fi
+            fi
           fi
+
           test -s "$appimage_path"
+          file_info="$(file "$appimage_path")"
+          echo "$file_info"
+          if ! grep -Eqi 'ELF 64-bit.*(x86-64|x86_64)' <<< "$file_info"; then
+            rm -f "$appimage_path"
+            echo "Downloaded Xenia AppImage is not an x86-64 ELF binary ($download_source); emulator run skipped." | tee artifacts/xenia/download-status.txt
+            exit 0
+          fi
           chmod +x "$appimage_path"
-          file "$appimage_path"
+
           if [[ "$expected_digest" == sha256:* ]]; then
             expected_sha="${expected_digest#sha256:}"
-            actual_sha="$(sha256sum xenia-canary/xenia_canary.AppImage | awk '{print $1}')"
+            actual_sha="$(sha256sum "$appimage_path" | awk '{print $1}')"
             if [ "$actual_sha" != "$expected_sha" ]; then
-              echo "AppImage SHA-256 mismatch: expected $expected_sha, got $actual_sha" | tee artifacts/xenia/download-status.txt
-              exit 1
+              rm -f "$appimage_path"
+              echo "AppImage SHA-256 mismatch from $download_source: expected $expected_sha, got $actual_sha; emulator run skipped." | tee artifacts/xenia/download-status.txt
+              exit 0
             fi
             echo "Verified release asset digest: $actual_sha"
+          elif [[ "$download_source" == "sourceforge-mirror" ]]; then
+            rm -f "$appimage_path"
+            echo "SourceForge mirror rejected because upstream release metadata did not publish a SHA-256 digest." | tee artifacts/xenia/download-status.txt
+            exit 0
           else
-            echo "Release API did not publish a SHA-256 digest for $asset_name."
+            echo "Release API did not publish a SHA-256 digest for $asset_name; GitHub-delivered binary retained."
           fi
+
           printf '%s\n' "$version" > xenia-canary/VERSION
           printf '%s\n' "$asset_name" > xenia-canary/ASSET
+          printf '%s\n' "$download_source" > xenia-canary/SOURCE
           echo "XENIA_CANARY_VERSION=$version" >> "$GITHUB_ENV"
+          echo "XENIA_CANARY_SOURCE=$download_source" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/xenia-storage" "$RUNNER_TEMP/xenia-cache" "$RUNNER_TEMP/xenia-content"
           echo "XENIA_GUEST_CACHE_DIR=$RUNNER_TEMP/xenia-cache" >> "$GITHUB_ENV"
           cat > xenia-canary/xenia-canary-config.toml <<'EOF'
@@ -383,10 +429,12 @@ jobs:
           # not from the current working directory.
           install -D xenia-canary/xenia-canary-config.toml \
             "$HOME/.local/share/Xenia/xenia-canary.config.toml"
+          printf 'available=true\n' >> "$GITHUB_OUTPUT"
           echo "Xenia Canary release: $version"
-          echo "Downloaded: $asset_url"
+          echo "Downloaded from: $download_source ($asset_url)"
 
       - name: Run probe and game XEX under Xenia Canary
+        if: steps.xenia-download.outputs.available == 'true'
         id: xenia-run
         continue-on-error: true
         shell: bash
@@ -414,7 +462,12 @@ jobs:
             echo
             echo "> This run separates non-graphics runtime checks (Box2D, XAM file storage, FAudio and controller input) from the direct Xenos GPU probe. Upstream Xenia's Xenos hardware calls may be unsupported; passing the runtime probe does not establish a rendered game boot."
             echo
-            if [ -f artifacts/xenia/xenia-result.json ]; then
+            if [ "${{ steps.xenia-download.outputs.available }}" != "true" ]; then
+              echo "**Emulator launch:** skipped; no checksum-verified Xenia Canary AppImage was available."
+              if [ -f artifacts/xenia/download-status.txt ]; then
+                cat artifacts/xenia/download-status.txt
+              fi
+            elif [ -f artifacts/xenia/xenia-result.json ]; then
               python3 - <<'PY'
           import json
           from pathlib import Path
@@ -454,6 +507,7 @@ jobs:
             artifacts/xenia/
             xenia-canary/VERSION
             xenia-canary/ASSET
+            xenia-canary/SOURCE
             xenia-canary/xenia-canary-config.toml
             ${{ runner.temp }}/xenia-cache/
             ${{ runner.temp }}/xenia-storage/
