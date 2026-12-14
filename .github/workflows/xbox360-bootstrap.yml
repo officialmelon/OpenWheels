@@ -379,7 +379,7 @@ jobs:
           echo "Xenia Canary release: $version"
           echo "Downloaded from the SourceForge exact mirror: $mirror_url"
 
-      - name: Run probe and game XEX under Xenia Canary
+      - name: Run XSDK runtime and Xenos diagnostic probes under Xenia Canary
         if: steps.xenia-download.outputs.available == 'true'
         id: xenia-run
         continue-on-error: true
@@ -391,7 +391,6 @@ jobs:
             --xenia xenia-canary/xenia_canary.AppImage \
             --runtime-probe xex/OpenWheelsXboxRuntimeProbe.xex \
             --probe xex/OpenWheelsXboxProbe.xex \
-            --game xex/OpenWheelsXboxGame.xex \
             --output artifacts/xenia \
             --runtime-probe-seconds 24 \
             --seconds 32
@@ -440,7 +439,7 @@ jobs:
               [ -f artifacts/xenia/download-status.txt ] && cat artifacts/xenia/download-status.txt
             fi
             echo
-            echo "The game XEX is launched without proprietary assets, which are not committed to this repository. Its scene/menu result is therefore not a full asset-backed gameplay test."
+            echo "The full game XEX is intentionally not launched in this diagnostics-only CI path. Runtime and Xenos probe results do not establish a game boot or gameplay result."
           } >> "$GITHUB_STEP_SUMMARY"
           true
 
