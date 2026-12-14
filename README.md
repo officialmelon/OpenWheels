@@ -49,7 +49,7 @@ Esc to pause, R to restart, F11 for fullscreen. Controllers work too.
 - [Features and controls](docs/FEATURES.md)
 - [Building from source](docs/BUILDING.md) and project layout
 - [Xbox 360 port status](docs/XBOX360.md): current XSDK/Xenos game, graphics-probe and runtime-probe XEXs are built; asset validation is documented, while post-fix console rendering and emulator boot still need verification
-- [Xenia Canary testing and local MCP control](docs/XENIA-CANARY.md): virtual display/audio capture and interactive local emulator controls
+- [Xenia Canary testing and local MCP control](docs/XENIA-CANARY.md): virtual display/audio capture, runtime probes, checksum-verified download fallback and interactive local emulator controls
 - [Documentation index](docs/README.md): how the reconstruction was done, parity, per-module notes
 - [Changelog](CHANGELOG.md)
 
