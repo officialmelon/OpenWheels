@@ -326,20 +326,29 @@ def run_title(
                 except Exception as exc:
                     result["controller_test"] = f"input injection failed: {exc}"
 
-            # Ask the diagnostic title to exit cleanly near the end of the
-            # sample window. If SDL/uinput is unsupported, the timeout remains
-            # a useful process-survival observation rather than a pass claim.
-            remaining = max(0.0, seconds - (time.monotonic() - started) - 2.0)
+            # The runtime probe's controller observation loop lasts 18 seconds.
+            # Send BACK at 14 seconds from launch so it is observed inside that
+            # window; the previous end-of-sample timing sent it after polling
+            # had already stopped. The graphics probe keeps its longer window.
+            back_deadline = started + (
+                14.0 if label == "runtime" else max(0.0, seconds - 2.0)
+            )
+            while process.poll() is None:
+                wait_left = back_deadline - time.monotonic()
+                if wait_left <= 0.0:
+                    break
+                time.sleep(min(0.25, wait_left))
+
+            if pad is not None and process.poll() is None:
+                try:
+                    send_button(pad, "back", True)
+                    time.sleep(0.35)
+                    send_button(pad, "back", False)
+                    result["controller_exit"] = "BACK sent"
+                except Exception as exc:
+                    result["controller_exit"] = f"BACK unavailable: {exc}"
+
             if process.poll() is None:
-                time.sleep(remaining)
-                if pad is not None and process.poll() is None:
-                    try:
-                        send_button(pad, "back", True)
-                        time.sleep(0.35)
-                        send_button(pad, "back", False)
-                        result["controller_exit"] = "BACK sent"
-                    except Exception as exc:
-                        result["controller_exit"] = f"BACK unavailable: {exc}"
                 try:
                     process.wait(timeout=2.5)
                     result["status"] = "exited"
@@ -351,6 +360,8 @@ def run_title(
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=3)
+            else:
+                result["status"] = "exited"
             else:
                 result["status"] = "exited_early"
             result["return_code"] = process.returncode
