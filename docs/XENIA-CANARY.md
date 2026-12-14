@@ -6,15 +6,18 @@ It downloads the latest native Linux AppImage from the
 then launches both the diagnostic probe XEX and the game XEX. The workflow
 selects the exact `xenia_canary_linux.AppImage` release asset and verifies it
 against the SHA-256 digest in the GitHub release metadata when one is published.
-When both GitHub asset endpoints return an error such as HTTP 403, the
-workflow also tries the SourceForge mirror for the same short commit tag.
-That mirror is not affiliated with Xenia Canary; it is accepted only when its
-download hashes exactly to the SHA-256 digest published by the upstream
-GitHub release. The AppImage is additionally checked to be an x86-64 ELF
-binary before it can run. If the mirror or digest check cannot be satisfied,
-the workflow records a skipped emulator launch instead of failing before
-diagnostics are uploaded.
-
+The previous attempt showed that the GitHub release-metadata API itself
+returns HTTP 403 from the hosted runner, so an API-driven fallback could not
+start. The workflow now uses a pinned SourceForge mirror copy of Xenia
+Canary's Linux AppImage, build `ff7fc3b` (13 December 2026), and checks it
+against SHA-256
+`4a9bb862cdc614e0ac7385dd06638703d79e4ec63a0db08a3f3f08defede1905`
+before execution. The checksum is published for that build on the
+[Emulation King Xenia Canary build page](https://emulationking.com/microsoft/xbox360/emulator/xeniacanary/).
+SourceForge describes its project as an exact mirror of upstream Xenia Canary
+but explicitly says it is not affiliated with the project. CI also checks
+that the downloaded payload is an x86-64 ELF binary. The pinned build should
+be refreshed deliberately when a newer Canary build is selected.
 Linux support is experimental, so this job remains diagnostic rather than a
 release gate.
 
@@ -116,3 +119,13 @@ black. The game was launched without the proprietary asset bundle. The
 workflow is being improved to collect XSDK's fallback title log from Xenia's
 writable `cache:` mount so the next run can report guest checks rather than
 relying on process survival.
+
+
+## Latest Xenia CI attempt (December 14, 2026)
+
+The December 14 PR-head workflow
+[49379141319](https://github.com/radmanplays/OpenWheels/actions/runs/49379141319)
+did not launch Xenia: its GitHub release-metadata request returned HTTP 403,
+and the download step recorded a skip. The subsequent workflow now uses the
+pinned checksum-verified SourceForge mirror build described above; its guest
+execution, captures and probe results still require a fresh run.
