@@ -1,11 +1,9 @@
 # Xenia Canary smoke testing and local MCP control
 
-The Xbox workflow has a best-effort Xenia Canary job after the XSDK build.
-It downloads the latest native Linux AppImage from the
-[upstream Xenia Canary releases](https://github.com/xenia-canary/xenia-canary/releases),
-then launches both the diagnostic probe XEX and the game XEX. The workflow
-selects the exact `xenia_canary_linux.AppImage` release asset and verifies it
-against the SHA-256 digest in the GitHub release metadata when one is published.
+The Xbox workflow has an optional emulator diagnostics job after the XSDK
+build. It runs only the standalone non-graphics runtime probe and the generic
+Xenos graphics probe. It does not launch the full OpenWheels game XEX, and it
+does not establish that the main menu or a campaign level boots.
 The previous attempt showed that the GitHub release-metadata API itself
 returns HTTP 403 from the hosted runner, so an API-driven fallback could not
 start. The workflow now uses a pinned SourceForge mirror copy of Xenia
@@ -36,11 +34,11 @@ release gate.
 The workflow first launches `OpenWheelsXboxRuntimeProbe.xex`, which makes no
 Xenos GPU calls. It checks the patched Box2D solver, XAM saved-game/fallback
 file read/write, FAudio stereo PCM playback, and controller input independently.
-It then launches `OpenWheelsXboxProbe.xex` to test the direct Xenos render path,
-and finally makes a short launch attempt with `OpenWheelsXboxGame.xex`.
-The JSON result keeps non-graphics runtime success separate from Xenos GPU
-success. Host audio RMS is recorded as supporting evidence rather than inferred
-from FAudio queue completion alone.
+It then launches `OpenWheelsXboxProbe.xex` to test the direct Xenos render path.
+The full game XEX is intentionally omitted from the CI run. The JSON result
+keeps runtime success separate from Xenos GPU success. Host audio RMS is
+recorded as supporting evidence rather than inferred from FAudio queue
+completion alone.
 
 The emulator job is deliberately non-blocking. A hosted runner's lavapipe
 device is a software Vulkan renderer, not a physical GPU or an Xbox 360.
@@ -49,10 +47,9 @@ A process that remains open is not proof of a successful game boot, and a
 passing Xenos probe is still not a playable-game test without the game scene,
 assets, controller behaviour, audio and actual game flow being verified.
 
-The game XEX is launched without proprietary game assets. Those files are
-not stored in this repository, so the menu/gameplay result remains
-asset-unverified. Supply a legitimate asset set separately for a complete
-gameplay run.
+The CI path does not launch the full game XEX. Therefore it produces no
+main-menu or campaign screenshots and makes no gameplay-boot claim. The
+standalone probes exercise platform services and the generic renderer only.
 
 References: [upstream Xenia Canary releases](https://github.com/xenia-canary/xenia-canary/releases),
 [upstream Xenia Canary Quickstart](https://github.com/xenia-canary/xenia-canary/wiki/Quickstart),
@@ -125,7 +122,8 @@ relying on process survival.
 
 The December 14 PR-head workflow
 [49379141319](https://github.com/radmanplays/OpenWheels/actions/runs/49379141319)
-did not launch Xenia: its GitHub release-metadata request returned HTTP 403,
-and the download step recorded a skip. The subsequent workflow now uses the
-pinned checksum-verified SourceForge mirror build described above; its guest
-execution, captures and probe results still require a fresh run.
+did not launch the emulator: its GitHub release-metadata request returned HTTP
+403 and the download step recorded a skip. The current PR-head validation is
+[run 49387241240](https://github.com/radmanplays/OpenWheels/actions/runs/49387241240).
+Its Xenia job is limited to the two standalone diagnostic XEXs; it does not
+launch the full game. The runtime and Xenos probe results are still pending.
