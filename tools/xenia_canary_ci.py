@@ -361,8 +361,6 @@ def run_title(
                         process.kill()
                         process.wait(timeout=3)
             else:
-                result["status"] = "exited"
-            else:
                 result["status"] = "exited_early"
             result["return_code"] = process.returncode
             result["elapsed_seconds"] = round(time.monotonic() - started, 2)
