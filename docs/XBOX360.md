@@ -8,100 +8,69 @@ development, **not yet a verified playable game**.
 
 ## Current build validation
 
-Status reviewed December 11, 2026. The latest completed Xbox build is
-[run 48737483590](https://github.com/radmanplays/OpenWheels/actions/runs/48737483590),
-built from PR head
-`964d5c296c60ebd880411b4106cb48e4edd1b784`. It compiled and linked the
-game and diagnostic-probe XEX targets, including the XSDK libcurl/Mbed TLS
-integration and constrained Xenos colour-render-target implementation.
-The PowerPC toolchain was restored from the workflow cache on this run.
+Status reviewed December 14, 2026. The latest completed Xbox build is
+[Xbox workflow run 49352942405](https://github.com/radmanplays/OpenWheels/actions/runs/49352942405),
+built from `fix/xbox360-level-select-scissor` at source revision
+`ed11c79c968ec549965b2334b76675fb9fa4bed2`. This includes the latest
+Xbox-specific changes to level-selection clipping, PNG byte order,
+font-atlas updates, packed 16-bit pixel conversion and BGRA asset handling.
 
-| Area | Current revision status |
-|---|---|
-| XSDK PowerPC C/C++ toolchain | Passed |
-| XSDK runtime and shader compiler | Built successfully |
-| XSDK-compatible glslang | Built successfully |
-| Cocos2d-x 3.17.2 fetch and Xbox patch | Passed |
-| Xbox CMake configuration | Passed |
-| Cocos static library | Compiled and linked |
-| `OpenWheelsXboxGame` | Compiled and linked; XEX produced |
-| `OpenWheelsXboxProbe` | Compiled and linked; XEX produced |
-| HTTP/TLS dependency configuration and link | Passed |
-| CA bundle staging | Included in workflow artifact |
-| Standard CI unit tests | Passed |
-| Standard CI headless build and smoke tests | Passed |
-| Xenos colour RenderTexture code compile/link | Passed |
-| Xenos render-target probe compiled and packaged | Passed; target registration/draw/resolve still need runtime execution |
-| Actual HTTPS request on Xenia/hardware | Not tested |
-| Emulator boot / gameplay | Not tested |
-| Real Xbox 360 hardware | Not tested |
+The three modified source files from that revision have been copied to the
+actual PR head branch `port/xbox360-xsdk-bootstrap`. A fresh build on the
+PR head was triggered as
+[run 49363463645](https://github.com/radmanplays/OpenWheels/actions/runs/49363463645);
+it had completed XSDK toolchain/runtime/shader setup, Cocos patching, glslang
+and CMake configuration, with the final game/XEX compile in progress at the
+time this status was written. The artifact below is from the successfully
+completed build of the same source-file contents on the fix branch; it is
+not represented as a result from the still-running PR-head workflow.
 
-The workflow produced these current-revision outputs:
+- [x] XSDK compiler verification, runtime/shader compiler and glslang build.
+- [x] Cocos2d-x 3.17.2 fetch and Xbox patch application.
+- [x] Xbox CMake configuration.
+- [x] Cocos static library and all three Xbox executable targets compiled and linked.
+- [x] Non-empty game, graphics-probe and non-graphics runtime-probe XEX files produced and uploaded.
+- [x] Standard CI [run 49352942485](https://github.com/radmanplays/OpenWheels/actions/runs/49352942485): unit tests, Python checks, Xbox asset-staging tests and headless build/smoke tests passed.
 
 | Output | Size | SHA-256 |
 |---|---:|---|
-| `OpenWheelsXboxGame.xex` | 14,974,976 bytes | `16abd088d63f8c3437faf11c41a00930c8d58844713d1b18b9b919c7f72252ef` |
-| `OpenWheelsXboxProbe.xex` | 962,560 bytes | `ea19f3ce2e7ff8fe7fd55a8268cbd7093df293035cc566e65d2dcf8ba0d82db7` |
+| `OpenWheelsXboxGame.xex` | 14,974,976 bytes | `b364a83886f83decb7bb770c6c20b910387dbbddb72ee8120fe80533cad36caf` |
+| `OpenWheelsXboxProbe.xex` | 2,551,808 bytes | `7522d34dea40fa7e0154f94799c8bf4d874d4e868a455d7eed62828193b31c63` |
+| `OpenWheelsXboxRuntimeProbe.xex` | 2,457,600 bytes | `9d63700a283cd5ab31f989defdcef9784ed3575d92f89ddde030218e55a8427a` |
 
-[Download current-revision Xbox XEX and CA bundle artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48737483590/artifacts/16498581090).
-The build log confirms both targets were compiled, linked, and checked as
-non-empty XEX files. The GitHub Actions artifact ZIP digest is
-`c4fa75396b536881e3629cef96b4a3b532330df2ba951b56fb3bdedde53dcf7d`.
-The corresponding [standard CI run 48737483610](https://github.com/radmanplays/OpenWheels/actions/runs/48737483610)
-passed unit tests and headless build/smoke tests. The workflow's Xenia
-static instruction scan warns that 156 instructions are skipped, so this
-is not an emulator boot result. These outputs establish cross-build and
-packaging success, not playable runtime behaviour.
+[Download the current Xbox XEX and CA-bundle artifact](https://github.com/radmanplays/OpenWheels/actions/runs/49352942405/artifacts/16791143740).
+Artifact ID: `16791143740`; ZIP size: 8,907,102 bytes; ZIP SHA-256:
+`43038b5054cd91406a306c269b2435f883dcb33b0979656df2aa7662bc1ed8d6`.
+The downloaded archive was integrity-checked, all three outputs were
+confirmed non-empty, and the system file inspector identified each as a
+Microsoft Xbox 360 executable. The individual hashes above match the build
+log. This is cross-build/package verification, not a successful console
+launch.
 
-The earlier baseline artifacts below are retained as historical build evidence;
-they predate the current Xenos RenderTexture implementation and are not the current binaries.
+The optional Xenia Canary job in run 49352942405 did not execute any guest
+XEX: the workflow's download of the upstream Linux AppImage failed with HTTP
+403, so the subsequent probe/game launch step was skipped. The XEX static
+instruction scan warns that Xenia skips 156 instructions; that scan is not
+an emulator boot test.
 
-| Area | Verified status |
-|---|---|
-| XSDK PowerPC C/C++ toolchain | Compiler-checked; cached toolchain restored |
-| XSDK runtime and shader compiler | Built successfully |
-| XSDK-compatible glslang | Built successfully |
-| Cocos2d-x 3.17.2 fetch and Xbox patch | Passed |
-| Xbox CMake configuration | Passed |
-| Cocos `cocos2d` static library | Compiled and linked |
-| `OpenWheelsXboxGame` | Compiled and linked |
-| `OpenWheelsXboxProbe` | Compiled and linked |
-| Game XEX | Produced; 13,553,664 bytes |
-| Probe XEX | Produced; 958,464 bytes |
-| Standard CI unit tests | Passed |
-| Standard CI headless build and smoke tests | Passed |
-| Emulator boot / gameplay | Not tested |
-| Real Xbox 360 hardware | Not tested |
+## Uploaded asset-bundle validation
 
-The historical baseline Xbox workflow verified both XEX outputs were non-empty and recorded these
-SHA-256 hashes:
+The user's uploaded `OpenWheels-Xbox360-Package.zip` was inspected and
+tested locally. It was not committed to this repository. Input ZIP SHA-256:
+`b0fc0d43ff7ccde4dd0329c8eb8b130740a0a0534ef38ef2e94f277c4656f3dc`.
 
-- Game: `d2943635cf75f607a0a807f247935184a319ffd44031be72f91d5214f8fc4df2`
-- Probe: `10952119c49f279b4a9e059e818357b0098650af48b80777d8fdc0248d97a1fe`
+- 932 asset files were staged byte-for-byte, with no copy/hash mismatches.
+- All 322 PNG images decoded; all 196 plist files parsed.
+- All 309 OGG files were identified as Vorbis and fully decoded by FFmpeg.
+- All five TTF fonts loaded; the seven bitmap-font files' page-image references resolved.
+- The active `levelData.plist` contains 7 chapters and 73 campaign levels. All 73 referenced level XML files exist and parse.
+- All 176 sprite-sheet plist texture references resolve.
+- `gametext.tsv` contains 40 rows; `soundlist.tsv` contains 326 rows. Both have the expected column counts and no duplicate keys.
+- **Missing audio assets:** 56 sound names listed in `soundlist.tsv` have no corresponding OGG in this bundle. These include Santa, Elf1, Kid2, Heli and BoomboxHit sounds. Those sound events may be silent until the matching original files are supplied; no substitute clips were fabricated.
+- `assets/shared/levels/debug/debug.xml` has malformed nested XML comments, but it is not referenced by the active campaign level list. All 73 active campaign level XML files pass.
 
-Both files were uploaded in the
-[openwheels-xbox360-xex artifact](https://github.com/radmanplays/OpenWheels/actions/runs/48587869383/artifacts/16425039068).
-I downloaded and extracted the ZIP, confirmed it contains exactly those two
-non-empty XEX files, independently reproduced both SHA-256 hashes, and used
-the system `file` utility to identify each as a Microsoft Xbox 360 executable.
-This verifies the produced build artifacts and their container format; it does
-not establish that the game boots or renders correctly on a console.
+The uploaded ZIP included older XEX files. Its graphics-probe and runtime-probe XEXs happen to be byte-identical to the latest artifact; its game XEX is older/different. A refreshed package was prepared locally with the latest game XEX and both current probes while retaining the user's original assets and TSV tables. See the attached refreshed package supplied alongside this documentation.
 
-The prior baseline's [standard CI run](https://github.com/radmanplays/OpenWheels/actions/runs/48593447931)
-passed unit tests and headless game build/smoke tests. The Xbox build log also
-reports that Xenia's static instruction scan skips 144 instructions and that
-analysis through those functions is unreliable. This is a scan warning, not
-an emulator boot result. Neither Xenia nor real-hardware gameplay has been
-confirmed.
-
-## Current revision status
-
-The latest source includes pinned Mbed TLS 3.6.7 and XSDK libcurl dependencies,
-a Cocos HTTP-only network source selection, a staged CA bundle, and explicit
-peer/hostname verification. The current PR-head XSDK workflow compiled and
-linked this integration and packaged both XEX outputs. This remains cross-build
-evidence only: successful HTTPS requests and online account/level flows have
-not yet been exercised in Xenia or on hardware.
 
 ## Targets and outputs
 
@@ -285,3 +254,13 @@ mounted, the port now uses the emulator/console `cache:` drive for temporary
 settings rather than trying to create files under the read-only `game:`
 title image. The CI runner mounts Xenia's cache to a known directory and
 collects the title log written there.
+
+
+### Latest Xenia CI attempt (December 14, 2026)
+
+The latest optional Xenia Canary attempt is
+[workflow run 49352942405](https://github.com/radmanplays/OpenWheels/actions/runs/49352942405).
+It downloaded the XEX artifact but failed to retrieve the upstream Linux AppImage
+(`curl: HTTP 403`) before launching the emulator. No guest probe/game results
+were collected for this run. This is an infrastructure/download failure, not
+evidence that the title booted or failed inside Xenia.
