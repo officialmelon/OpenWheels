@@ -446,7 +446,7 @@ def patch_texture2d(path: Path) -> None:
         "    if (mipmaps == nullptr || mipmapsNum <= 0 || mipmaps[0].address == nullptr || mipmaps[0].len < 0)\n"
         "        return false;\n"
         "    static unsigned int xboxAtlasUploadTraceCount = 0;\n"
-        "    if (xboxAtlasUploadTraceCount++ < 256) {\n"
+        "    if (xboxAtlasUploadTraceCount++ < 256 && mipmaps[0].len > 0) {\n"
         "        const unsigned char* first = static_cast<const unsigned char*>(mipmaps[0].address);\n"
         "        CCLOG(\"OpenWheels Xbox: initWithMipmaps format=%d size=%dx%d levels=%d bytes=%ld first=%02X %02X %02X %02X\",\n"
         "            static_cast<int>(pixelFormat), pixelsWide, pixelsHigh, mipmapsNum,\n"
