@@ -16,7 +16,11 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from unittest.mock import patch
 
-from tools.prepare_xbox_assets import generate_runtime_tables, stage_assets
+from tools.prepare_xbox_assets import (
+    generate_runtime_tables,
+    require_runtime_tables,
+    stage_assets,
+)
 
 
 def write_test_wav(path: Path) -> None:
@@ -34,6 +38,16 @@ def write_test_wav(path: Path) -> None:
 
 
 class XboxAssetStagingTests(unittest.TestCase):
+    def test_playable_package_requires_game_library(self) -> None:
+        with self.assertRaisesRegex(ValueError, "--game-lib"):
+            require_runtime_tables(None, False)
+
+    def test_diagnostic_staging_may_explicitly_omit_runtime_tables(self) -> None:
+        require_runtime_tables(None, True)
+
+    def test_game_library_satisfies_runtime_table_requirement(self) -> None:
+        require_runtime_tables(Path("/user/provided/libMyGame.so"), False)
+
     def test_copies_assets_and_converts_audio_to_ogg(self) -> None:
         ffmpeg = shutil.which("ffmpeg")
         if ffmpeg is None:
