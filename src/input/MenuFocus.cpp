@@ -2,7 +2,7 @@
 #include "input/MenuFocus.h"
 
 #include <algorithm>
-#include <cmath>
+#include <cmath>\n#include <limits>
 #include <vector>
 
 #include "cocos2d.h"
@@ -457,15 +457,33 @@ void ensureOverlay()
 {
     State& s = st();
     Director* director = Director::getInstance();
-    if (s.overlay && director->getNotificationNode() == s.overlay.get()) return;
-    if (director->getNotificationNode() && !s.overlay) return;  // someone else's: leave it alone
+    if (s.overlay && (director->getNotificationNode() == s.overlay.get() || s.overlay->getParent()))
+        return;
+
     Node* root = Node::create();
+    if (!root)
+        return;
     s.glow = DrawNode::create();
-    root->addChild(s.glow);
     s.pointerDot = DrawNode::create();
+    if (!s.glow || !s.pointerDot)
+        return;
+    root->addChild(s.glow);
     root->addChild(s.pointerDot);
     s.overlay = root;
-    director->setNotificationNode(root);
+
+    // A title or platform layer may already own the Director notification
+    // node. Do not silently disable controller focus in that case: attach
+    // the overlay above the active scene instead. Scene transitions remove
+    // that child and the next update will attach a fresh overlay.
+    if (!director->getNotificationNode()) {
+        director->setNotificationNode(root);
+    } else if (Scene* scene = director->getRunningScene()) {
+        scene->addChild(root, std::numeric_limits<int>::max());
+    } else {
+        s.overlay = nullptr;
+        s.glow = nullptr;
+        s.pointerDot = nullptr;
+    }
 }
 
 void strokeRect(DrawNode* node, const Rect& r, float radius, const Color4F& colour)
