@@ -28,7 +28,7 @@ void load() {
     g_table = new std::map<std::string, std::string>();
     const std::string data = cocos2d::FileUtils::getInstance()->getStringFromFile("gametext.tsv");
     if (data.empty()) {
-        cocos2d::log("GameText: gametext.tsv missing - run the build (tools/re/extract_gametext.py)");
+        cocos2d::log("GameText: gametext.tsv missing - supply it beside the XEX or in assets/, or generate with tools/prepare_xbox_assets.py --game-lib");
         return;
     }
     std::istringstream in(data);
