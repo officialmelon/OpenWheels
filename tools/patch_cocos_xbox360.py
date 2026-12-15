@@ -1932,29 +1932,29 @@ def patch_image(cocos: Path) -> None:
     # header fields, but originally read these three directly on PowerPC.
     source = replace_once(
         source,
-        "    PVR3TexturePixelFormat pixelFormat = static_cast<PVR3TexturePixelFormat>(header->pixelFormat);\\n",
-        "#if defined(OW_XBOX360)\\n"
-        "    const unsigned char* pixelFormatBytes = reinterpret_cast<const unsigned char*>(&header->pixelFormat);\\n"
-        "    uint64_t pixelFormatValue = 0;\\n"
-        "    for (unsigned int byteIndex = 0; byteIndex < sizeof(header->pixelFormat); ++byteIndex)\\n"
-        "        pixelFormatValue |= static_cast<uint64_t>(pixelFormatBytes[byteIndex]) << (byteIndex * 8u);\\n"
-        "    PVR3TexturePixelFormat pixelFormat = static_cast<PVR3TexturePixelFormat>(pixelFormatValue);\\n"
-        "#else\\n"
-        "    PVR3TexturePixelFormat pixelFormat = static_cast<PVR3TexturePixelFormat>(header->pixelFormat);\\n"
-        "#endif\\n",
+        "    PVR3TexturePixelFormat pixelFormat = static_cast<PVR3TexturePixelFormat>(header->pixelFormat);\n",
+        "#if defined(OW_XBOX360)\n"
+        "    const unsigned char* pixelFormatBytes = reinterpret_cast<const unsigned char*>(&header->pixelFormat);\n"
+        "    uint64_t pixelFormatValue = 0;\n"
+        "    for (unsigned int byteIndex = 0; byteIndex < sizeof(header->pixelFormat); ++byteIndex)\n"
+        "        pixelFormatValue |= static_cast<uint64_t>(pixelFormatBytes[byteIndex]) << (byteIndex * 8u);\n"
+        "    PVR3TexturePixelFormat pixelFormat = static_cast<PVR3TexturePixelFormat>(pixelFormatValue);\n"
+        "#else\n"
+        "    PVR3TexturePixelFormat pixelFormat = static_cast<PVR3TexturePixelFormat>(header->pixelFormat);\n"
+        "#endif\n",
         "Xbox PVRv3 pixel format endian conversion",
     )
     source = replace_once(
         source,
-        "    _dataLen = dataLen - (sizeof(PVRv3TexHeader) + header->metadataLength);\\n",
-        "    const uint32_t metadataLength = CC_SWAP_INT32_LITTLE_TO_HOST(header->metadataLength);\\n"
-        "    _dataLen = dataLen - (sizeof(PVRv3TexHeader) + metadataLength);\\n",
+        "    _dataLen = dataLen - (sizeof(PVRv3TexHeader) + header->metadataLength);\n",
+        "    const uint32_t metadataLength = CC_SWAP_INT32_LITTLE_TO_HOST(header->metadataLength);\n"
+        "    _dataLen = dataLen - (sizeof(PVRv3TexHeader) + metadataLength);\n",
         "Xbox PVRv3 metadata length endian conversion",
     )
     source = replace_once(
         source,
-        "    _numberOfMipmaps = header->numberOfMipmaps;\\n",
-        "    _numberOfMipmaps = CC_SWAP_INT32_LITTLE_TO_HOST(header->numberOfMipmaps);\\n",
+        "    _numberOfMipmaps = header->numberOfMipmaps;\n",
+        "    _numberOfMipmaps = CC_SWAP_INT32_LITTLE_TO_HOST(header->numberOfMipmaps);\n",
         "Xbox PVRv3 mip count endian conversion",
     )
     path.write_text(source, encoding="utf-8")
@@ -2024,7 +2024,7 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v6\\n", encoding="utf-8")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v6\n", encoding="utf-8")
     print("Applied XSDK/Xenos renderer, big-endian PNG and PVRv3, texture atlas, non-RGBA texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
