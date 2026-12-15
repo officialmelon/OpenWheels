@@ -1869,9 +1869,11 @@ def patch_engine_platform(cocos: Path) -> None:
         "        FILE *f = fopen(candidate.c_str(), \"rb\");\n"
         "        if (f) {\n"
         "            fclose(f);\n"
+        "            printf(\"OpenWheels Xbox: resolved font '%s' to '%s'\\n\", fontPath.c_str(), candidate.c_str());\n"
         "            fontCache.insert(std::make_pair(fontPath, candidate));\n"
         "            return candidate;\n"
         "        }\n"
+        "        printf(\"OpenWheels Xbox: font file not found: requested '%s', resolved '%s'\\n\", fontPath.c_str(), candidate.c_str());\n"
         "        return fontPath;\n"
         "    }\n"
     )
@@ -1885,8 +1887,11 @@ def patch_engine_platform(cocos: Path) -> None:
         "            }\n"
         "        }\n",
         "        // System fonts are not available on console; assets must carry the TTF.\n"
-        "        if (FT_New_Face(library, fontfile.c_str(), 0, &face))\n"
-        "            return false;\n",
+        "        const FT_Error xboxFontError = FT_New_Face(library, fontfile.c_str(), 0, &face);\n"
+        "        if (xboxFontError) {\n"
+        "            printf(\"OpenWheels Xbox: FreeType failed to open '%s' (error %d)\\n\", fontfile.c_str(), static_cast<int>(xboxFontError));\n"
+        "            return false;\n"
+        "        }\n",
         "Xbox Device require packaged TTF",
     )
     device.write_text(source, encoding="utf-8")
