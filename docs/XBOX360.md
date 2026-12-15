@@ -169,14 +169,22 @@ python3 tools/prepare_xbox_assets.py \
   --game-lib /path/to/your/Android/libMyGame.so
 ```
 
-The `--game-lib` option is important: it generates `soundlist.tsv` and
-`gametext.tsv` in the runtime asset root using the supplied game binary.
-Without it, the game logs that those tables are missing; the sound-ID lookup
-table is unavailable and long reconstructed UI strings may be empty. The
-Xbox CMake build cannot generate these proprietary-data tables by itself,
-because the original game binary is not included in the repository. Add
-`--ios-binary /path/to/happywheels` when your own iOS binary is available and
-you also want to extract `OW_IOSTEXT` entries.
+The `--game-lib` option is required for a normal playable package: it generates
+`soundlist.tsv` and `gametext.tsv` in the runtime asset root using the supplied
+game binary. Do not copy the XEX to the console without both generated files.
+If they are missing, the game reports `SoundList: soundlist.tsv missing`,
+every sound ID is unavailable (including effects driven by the sound table),
+and extracted long-form UI text is empty. The real-hardware log supplied for
+PR #58 showed exactly this failure: `soundlist.tsv` and `gametext.tsv` were
+both absent and the sound table had zero entries.
+
+The staging command now refuses to create a normal package without
+`--game-lib`. The explicit `--allow-missing-runtime-tables` option is only
+for inspecting/staging assets or diagnostic runs; it does not produce a
+complete playable package. The Xbox CMake build cannot generate these
+proprietary-data tables by itself, because the original game binary is not
+included in the repository. Add `--ios-binary /path/to/happywheels` when your
+own iOS binary is available and you also want to extract `OW_IOSTEXT` entries.
 
 ## Build
 
