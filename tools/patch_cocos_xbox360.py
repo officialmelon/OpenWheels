@@ -445,6 +445,13 @@ def patch_texture2d(path: Path) -> None:
         "#if defined(OW_XBOX360)\n"
         "    if (mipmaps == nullptr || mipmapsNum <= 0 || mipmaps[0].address == nullptr || mipmaps[0].len < 0)\n"
         "        return false;\n"
+        "    static unsigned int xboxAtlasUploadTraceCount = 0;\n"
+        "    if (xboxAtlasUploadTraceCount++ < 256) {\n"
+        "        const unsigned char* first = static_cast<const unsigned char*>(mipmaps[0].address);\n"
+        "        CCLOG(\"OpenWheels Xbox: initWithMipmaps format=%d size=%dx%d levels=%d bytes=%ld first=%02X %02X %02X %02X\",\n"
+        "            static_cast<int>(pixelFormat), pixelsWide, pixelsHigh, mipmapsNum,\n"
+        "            static_cast<long>(mipmaps[0].len), first[0], first[1], first[2], first[3]);\n"
+        "    }\n"
         "    std::vector<uint8_t> rgba;\n"
         "    if (!xboxConvertPixelsToRgba(mipmaps[0].address, static_cast<size_t>(mipmaps[0].len),\n"
         "                                 pixelFormat, pixelsWide, pixelsHigh, rgba)) {\n"
@@ -490,6 +497,13 @@ def patch_texture2d(path: Path) -> None:
         "#if defined(OW_XBOX360)\n"
         "    if (_name == 0 || data == nullptr || width <= 0 || height <= 0)\n"
         "        return false;\n"
+        "    static unsigned int xboxAtlasUpdateTraceCount = 0;\n"
+        "    if (xboxAtlasUpdateTraceCount++ < 512) {\n"
+        "        const unsigned char* first = static_cast<const unsigned char*>(data);\n"
+        "        CCLOG(\"OpenWheels Xbox: updateWithData format=%d texture=%u rect=%d,%d %dx%d first=%02X %02X %02X %02X\",\n"
+        "            static_cast<int>(_pixelFormat), static_cast<unsigned>(_name), offsetX, offsetY, width, height,\n"
+        "            first[0], first[1], first[2], first[3]);\n"
+        "    }\n"
         "    size_t sourceBytesPerPixel = 0;\n"
         "    switch (_pixelFormat) {\n"
         "    case PixelFormat::RGBA8888: case PixelFormat::BGRA8888: sourceBytesPerPixel = 4; break;\n"
@@ -1820,7 +1834,7 @@ def patch_engine_platform(cocos: Path) -> None:
     # Fontconfig are desktop services that do not exist on an Xbox console.
     device = cocos / "cocos/platform/linux/CCDevice-linux.cpp"
     source = device.read_text(encoding="utf-8")
-    source = replace_once(source, "#include <X11/Xlib.h>\n", "", "Xbox Device remove X11")
+    source = replace_once(source, "#include <X11/Xlib.h>\n", "#include \"xsdk/log.h\"\n", "Xbox Device replace X11 with XSDK logger")
     source = replace_once(
         source, "#include <fontconfig/fontconfig.h>\n", "", "Xbox Device remove Fontconfig"
     )
@@ -1970,7 +1984,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v7"
+    marker = cocos / ".openwheels-xbox360-patched-v8"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -1978,9 +1992,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v4",
         cocos / ".openwheels-xbox360-patched-v5",
         cocos / ".openwheels-xbox360-patched-v6",
+        cocos / ".openwheels-xbox360-patched-v7",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v7 already applied")
+        print("Cocos XSDK/Xenos patch v8 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2031,8 +2046,8 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v7\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, big-endian PNG and PVRv3, texture atlas, non-RGBA texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v8\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, big-endian PNG and PVRv3, texture atlas upload/update diagnostics, packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
