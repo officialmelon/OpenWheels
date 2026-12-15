@@ -169,22 +169,23 @@ python3 tools/prepare_xbox_assets.py \
   --game-lib /path/to/your/Android/libMyGame.so
 ```
 
-The `--game-lib` option is required for a normal playable package: it generates
-`soundlist.tsv` and `gametext.tsv` in the runtime asset root using the supplied
-game binary. Do not copy the XEX to the console without both generated files.
-If they are missing, the game reports `SoundList: soundlist.tsv missing`,
-every sound ID is unavailable (including effects driven by the sound table),
-and extracted long-form UI text is empty. The real-hardware log supplied for
-PR #58 showed exactly this failure: `soundlist.tsv` and `gametext.tsv` were
-both absent and the sound table had zero entries.
+The `--game-lib` option generates `soundlist.tsv` and `gametext.tsv`
+from the supplied game binary. It is not required when you already have both
+tables: put them in the source assets directory or the staging destination.
+The Xbox FileUtils adapter searches `game:/assets/` first and then checks
+`game:/` (the directory containing the XEX) for relative resources, so both
+package layouts are supported. Do not copy the XEX to the console without
+both tables. When the runtime cannot locate them, every sound ID becomes
+unavailable and extracted long-form UI text is empty.
 
-The staging command now refuses to create a normal package without
-`--game-lib`. The explicit `--allow-missing-runtime-tables` option is only
-for inspecting/staging assets or diagnostic runs; it does not produce a
-complete playable package. The Xbox CMake build cannot generate these
-proprietary-data tables by itself, because the original game binary is not
-included in the repository. Add `--ios-binary /path/to/happywheels` when your
-own iOS binary is available and you also want to extract `OW_IOSTEXT` entries.
+The staging command rejects a playable package only when the tables are
+neither supplied nor generated. The explicit
+`--allow-missing-runtime-tables` option is only for diagnostic staging; it
+does not produce a complete playable package. The Xbox CMake build cannot
+generate these proprietary-data tables by itself, because the original game
+binary is not included in the repository. Add
+`--ios-binary /path/to/happywheels` when your own iOS binary is available
+and you also want to extract `OW_IOSTEXT` entries.
 
 ## Build
 
