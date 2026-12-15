@@ -38,15 +38,40 @@ def write_test_wav(path: Path) -> None:
 
 
 class XboxAssetStagingTests(unittest.TestCase):
-    def test_playable_package_requires_game_library(self) -> None:
-        with self.assertRaisesRegex(ValueError, "--game-lib"):
-            require_runtime_tables(None, False)
+    def test_playable_package_requires_runtime_tables_or_game_library(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ow-xbox-tables-") as temporary:
+            root = Path(temporary)
+            with self.assertRaisesRegex(ValueError, "soundlist.tsv and gametext.tsv"):
+                require_runtime_tables(None, root / "source", root / "staged", False)
+
+    def test_supplied_runtime_tables_satisfy_staging_requirement(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ow-xbox-tables-") as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            destination = root / "staged"
+            source.mkdir()
+            (source / "soundlist.tsv").write_text("0\\tbutton\\tbutton\\n", encoding="utf-8")
+            (source / "gametext.tsv").write_text("start\\tStart\\n", encoding="utf-8")
+            require_runtime_tables(None, source, destination, False)
+
+    def test_existing_destination_runtime_tables_satisfy_requirement(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ow-xbox-tables-") as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            destination = root / "staged"
+            destination.mkdir()
+            (destination / "soundlist.tsv").write_text("0\\tbutton\\tbutton\\n", encoding="utf-8")
+            (destination / "gametext.tsv").write_text("start\\tStart\\n", encoding="utf-8")
+            require_runtime_tables(None, source, destination, False)
 
     def test_diagnostic_staging_may_explicitly_omit_runtime_tables(self) -> None:
-        require_runtime_tables(None, True)
+        require_runtime_tables(None, Path("missing-source"), Path("missing-destination"), True)
 
     def test_game_library_satisfies_runtime_table_requirement(self) -> None:
-        require_runtime_tables(Path("/user/provided/libMyGame.so"), False)
+        require_runtime_tables(
+            Path("/user/provided/libMyGame.so"), Path("missing-source"),
+            Path("missing-destination"), False,
+        )
 
     def test_copies_assets_and_converts_audio_to_ogg(self) -> None:
         ffmpeg = shutil.which("ffmpeg")
