@@ -233,11 +233,18 @@ bool MainMenu::init(bool showLevelSelectMenu)
     static bool s_introMusicStarted = false;
     if (!s_introMusicStarted)
     {
-        if (!UserDefault::getInstance()->getBoolForKey("intro_music_disabled"))
+        if (UserDefault::getInstance()->getBoolForKey("intro_music_disabled"))
         {
-            Settings::getInstance()->getSoundController()->playBackgroundMusic("");
+            s_introMusicStarted = true;
         }
-        s_introMusicStarted = true;
+        else
+        {
+            // Keep the one-shot guard clear when the backend cannot start the
+            // soundtrack, so returning to the menu can retry after a transient
+            // asset/audio initialization failure.
+            s_introMusicStarted =
+                Settings::getInstance()->getSoundController()->playBackgroundMusic("") != -1;
+        }
     }
 
     (void)MenuHelper::addBg(this, 0);
