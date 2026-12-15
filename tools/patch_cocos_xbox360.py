@@ -297,7 +297,7 @@ def patch_texture2d(path: Path) -> None:
         "    if (image != nullptr && image->getData() != nullptr && xboxTextureTraceCount++ < 512) {\n"
         "        const unsigned char* pixels = image->getData();\n"
         "        const ssize_t length = image->getDataLen();\n"
-        '        CCLOG("OpenWheels Xbox: source texture %s format=%d size=%dx%d bytes=%ld first=%02X %02X %02X %02X",\n'
+        '        xsdk_log_write("OpenWheels Xbox: source texture %s format=%d size=%dx%d bytes=%ld first=%02X %02X %02X %02X",\n'
         "            image->getFilePath().c_str(), static_cast<int>(image->getRenderFormat()),\n"
         "            image->getWidth(), image->getHeight(), static_cast<long>(length),\n"
         "            length > 0 ? pixels[0] : 0, length > 1 ? pixels[1] : 0,\n"
@@ -319,6 +319,7 @@ def patch_texture2d(path: Path) -> None:
         '#include "base/CCNinePatchImageParser.h"\n'
         '#if defined(OW_XBOX360)\n'
         '#include "platform/xbox360/XboxRenderer.h"\n'
+        '#include "xsdk/log.h"\n'
         '#endif\n',
         "CCTexture2D Xenos include",
     )
@@ -448,21 +449,24 @@ def patch_texture2d(path: Path) -> None:
         "    static unsigned int xboxAtlasUploadTraceCount = 0;\n"
         "    if (xboxAtlasUploadTraceCount++ < 256 && mipmaps[0].len > 0) {\n"
         "        const unsigned char* first = static_cast<const unsigned char*>(mipmaps[0].address);\n"
-        "        CCLOG(\"OpenWheels Xbox: initWithMipmaps format=%d size=%dx%d levels=%d bytes=%ld first=%02X %02X %02X %02X\",\n"
+        "        xsdk_log_write(\"OpenWheels Xbox: initWithMipmaps format=%d size=%dx%d levels=%d bytes=%ld first=%02X %02X %02X %02X\",\n"
         "            static_cast<int>(pixelFormat), pixelsWide, pixelsHigh, mipmapsNum,\n"
         "            static_cast<long>(mipmaps[0].len), first[0], 0, 0, 0);\n"
         "    }\n"
         "    std::vector<uint8_t> rgba;\n"
         "    if (!xboxConvertPixelsToRgba(mipmaps[0].address, static_cast<size_t>(mipmaps[0].len),\n"
         "                                 pixelFormat, pixelsWide, pixelsHigh, rgba)) {\n"
-        "        CCLOGERROR(\"OpenWheels Xbox: unsupported Cocos texture format %d\", static_cast<int>(pixelFormat));\n"
+        "        xsdk_log_write(\"OpenWheels Xbox: unsupported Cocos texture format %d\", static_cast<int>(pixelFormat));\n"
         "        return false;\n"
         "    }\n"
         "    const auto texture = openwheels::xbox360::renderer::createTextureRGBA(\n"
         "        static_cast<uint32_t>(pixelsWide), static_cast<uint32_t>(pixelsHigh),\n"
         "        rgba.data(), static_cast<uint32_t>(pixelsWide) * 4u);\n"
-        "    if (texture == openwheels::xbox360::renderer::kInvalidTexture)\n"
+        "    if (texture == openwheels::xbox360::renderer::kInvalidTexture) {\n"
+        "        xsdk_log_write(\"OpenWheels Xbox: RGBA texture creation failed format=%d size=%dx%d\",\n"
+        "            static_cast<int>(pixelFormat), pixelsWide, pixelsHigh);\n"
         "        return false;\n"
+        "    }\n"
         "    if (_name != 0)\n"
         "        openwheels::xbox360::renderer::destroyTexture(_name);\n"
         "    _name = static_cast<GLuint>(texture);\n"
@@ -500,7 +504,7 @@ def patch_texture2d(path: Path) -> None:
         "    static unsigned int xboxAtlasUpdateTraceCount = 0;\n"
         "    if (xboxAtlasUpdateTraceCount++ < 512) {\n"
         "        const unsigned char* first = static_cast<const unsigned char*>(data);\n"
-        "        CCLOG(\"OpenWheels Xbox: updateWithData format=%d texture=%u rect=%d,%d %dx%d first=%02X %02X %02X %02X\",\n"
+        "        xsdk_log_write(\"OpenWheels Xbox: updateWithData format=%d texture=%u rect=%d,%d %dx%d first=%02X %02X %02X %02X\",\n"
         "            static_cast<int>(_pixelFormat), static_cast<unsigned>(_name), offsetX, offsetY, width, height,\n"
         "            first[0], 0, 0, 0);\n"
         "    }\n"
@@ -516,10 +520,13 @@ def patch_texture2d(path: Path) -> None:
         "    if (pixelCount > static_cast<size_t>(-1) / sourceBytesPerPixel) return false;\n"
         "    std::vector<uint8_t> rgba;\n"
         "    if (!xboxConvertPixelsToRgba(static_cast<const unsigned char*>(data), pixelCount * sourceBytesPerPixel, _pixelFormat, width, height, rgba)) return false;\n"
-        "    return openwheels::xbox360::renderer::updateTextureRGBA(\n"
+        "    const bool updated = openwheels::xbox360::renderer::updateTextureRGBA(\n"
         "        _name, static_cast<uint32_t>(offsetX), static_cast<uint32_t>(offsetY),\n"
         "        static_cast<uint32_t>(width), static_cast<uint32_t>(height),\n"
         "        rgba.data(), static_cast<uint32_t>(width) * 4u);\n"
+        "    if (!updated) xsdk_log_write(\"OpenWheels Xbox: atlas update failed texture=%u rect=%d,%d %dx%d format=%d\",\n"
+        "        static_cast<unsigned>(_name), offsetX, offsetY, width, height, static_cast<int>(_pixelFormat));\n"
+        "    return updated;\n"
         "#else\n",
         "Texture2D::updateWithData Xenos implementation",
     )
@@ -1440,7 +1447,7 @@ def patch_render_targets(cocos: Path) -> None:
             "    viewport.origin.y = (_fullRect.origin.y - _rtTextureRect.origin.y) * heightRatio;\n"
             "    if (!openwheels::xbox360::renderer::beginRenderTarget(_texture->getName(),\n"
             "            (_clearFlags & GL_COLOR_BUFFER_BIT) != 0))\n"
-            "        CCLOGERROR(\"OpenWheels Xbox: RenderTexture requires a colour clear at begin\");\n"
+            "        xsdk_log_write(\"OpenWheels Xbox: RenderTexture requires a colour clear at begin\");\n"
             "    openwheels::xbox360::renderer::setViewport(viewport.origin.x, viewport.origin.y,\n"
             "        viewport.size.width, viewport.size.height);\n",
             "Xbox RenderTexture begin target",
@@ -1450,7 +1457,7 @@ def patch_render_targets(cocos: Path) -> None:
             "void RenderTexture::onClear",
             "    Director *director = Director::getInstance();\n"
             "    if (!openwheels::xbox360::renderer::endRenderTarget(_texture->getName()))\n"
-            "        CCLOGERROR(\"OpenWheels Xbox: could not resolve Xenos RenderTexture target\");\n"
+            "        xsdk_log_write(\"OpenWheels Xbox: could not resolve Xenos RenderTexture target\");\n"
             "    director->setViewport();\n"
             "    const auto& viewport = Camera::getDefaultViewport();\n"
             "    openwheels::xbox360::renderer::setViewport(viewport._left, viewport._bottom,\n"
@@ -1464,10 +1471,10 @@ def patch_render_targets(cocos: Path) -> None:
             "void RenderTexture::onClearDepth",
             "    if ((_clearFlags & GL_COLOR_BUFFER_BIT) == 0) return;\n"
             "    if ((_clearFlags & (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)) != 0)\n"
-            "        CCLOGERROR(\"OpenWheels Xbox: RenderTexture depth/stencil clear is unsupported\");\n"
+            "        xsdk_log_write(\"OpenWheels Xbox: RenderTexture depth/stencil clear is unsupported\");\n"
             "    if (!openwheels::xbox360::renderer::clearRenderTarget(_texture->getName(),\n"
             "            _clearColor.r, _clearColor.g, _clearColor.b, _clearColor.a))\n"
-            "        CCLOGERROR(\"OpenWheels Xbox: Xenos RenderTexture colour clear failed\");\n",
+            "        xsdk_log_write(\"OpenWheels Xbox: Xenos RenderTexture colour clear failed\");\n",
             "Xbox RenderTexture colour clear",
         ),
         (
@@ -1984,7 +1991,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v8"
+    marker = cocos / ".openwheels-xbox360-patched-v9"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -1993,9 +2000,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v5",
         cocos / ".openwheels-xbox360-patched-v6",
         cocos / ".openwheels-xbox360-patched-v7",
+        cocos / ".openwheels-xbox360-patched-v8",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v8 already applied")
+        print("Cocos XSDK/Xenos patch v9 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2046,8 +2054,8 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v8\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, big-endian PNG and PVRv3, texture atlas upload/update diagnostics, packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v9\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, big-endian PNG and PVRv3, release-safe texture atlas upload/update diagnostics, packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
