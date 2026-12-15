@@ -73,8 +73,9 @@ public:
             if (convertible) {
                 std::string oggName = filename;
                 oggName.replace(dot, std::string::npos, ".ogg");
-                const std::string oggResolved =
-                    cocos2d::FileUtils::fullPathForFilename(oggName);
+                // Re-enter this resolver so the title-root fallback also
+                // applies when converted audio was staged beside the XEX.
+                const std::string oggResolved = fullPathForFilename(oggName);
                 if (stat(oggResolved.c_str(), &info) == 0 && S_ISREG(info.st_mode))
                     return oggResolved;
             }
