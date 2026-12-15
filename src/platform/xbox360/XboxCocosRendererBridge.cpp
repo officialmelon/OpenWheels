@@ -2,6 +2,8 @@
 
 #include <vector>
 
+#include "xsdk/log.h"
+
 namespace openwheels {
 namespace xbox360 {
 namespace cocos {
@@ -24,6 +26,17 @@ bool drawTriangles(
 
     if (!renderer::setBlendFunction(glBlendSource, glBlendDestination))
         return false;
+
+    static uint32_t batchTraceCount = 0;
+    if (batchTraceCount++ < 96) {
+        xsdk_log_write(
+            "OpenWheels: Cocos batch texture=%u vertices=%u indices=%u solid=%u first-rgba=%u,%u,%u,%u",
+            static_cast<unsigned>(texture), static_cast<unsigned>(vertexCount),
+            static_cast<unsigned>(indexCount),
+            static_cast<unsigned>(texture == 0 || texture == renderer::kInvalidTexture),
+            static_cast<unsigned>(vertices[0].r), static_cast<unsigned>(vertices[0].g),
+            static_cast<unsigned>(vertices[0].b), static_cast<unsigned>(vertices[0].a));
+    }
 
     if (texture == 0 || texture == renderer::kInvalidTexture) {
         const renderer::TextureId white = renderer::solidWhiteTexture();
