@@ -2,7 +2,8 @@
 #include "input/MenuFocus.h"
 
 #include <algorithm>
-#include <cmath>\n#include <limits>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 #include "cocos2d.h"
