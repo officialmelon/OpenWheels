@@ -100,6 +100,16 @@ def generate_runtime_tables(game_library: Path, destination: Path, ios_binary: P
     subprocess.run(command, check=True)
 
 
+def require_runtime_tables(game_library: Path | None, allow_missing: bool) -> None:
+    """Prevent accidentally staging a playable package without game-data tables."""
+    if game_library is None and not allow_missing:
+        raise ValueError(
+            "playable Xbox packages require --game-lib to generate soundlist.tsv "
+            "and gametext.tsv; use --allow-missing-runtime-tables only for "
+            "asset inspection or diagnostics"
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True,
@@ -112,20 +122,26 @@ def main() -> int:
                         help="user-owned Android arm64 libMyGame.so; generates soundlist.tsv and gametext.tsv")
     parser.add_argument("--ios-binary", type=Path,
                         help="optional user-owned iOS game binary for OW_IOSTEXT entries")
+    parser.add_argument(
+        "--allow-missing-runtime-tables",
+        action="store_true",
+        help="allow an incomplete diagnostic asset tree without soundlist.tsv/gametext.tsv",
+    )
     args = parser.parse_args()
 
     if args.ios_binary is not None and args.game_lib is None:
         parser.error("--ios-binary requires --game-lib")
 
     try:
+        require_runtime_tables(args.game_lib, args.allow_missing_runtime_tables)
         copied, converted = stage_assets(args.source, args.destination, args.ffmpeg)
         print(f"staged {copied} files and converted {converted} audio files to OGG")
         if args.game_lib is not None:
             generate_runtime_tables(args.game_lib, args.destination, args.ios_binary)
         else:
             print(
-                "warning: soundlist.tsv and gametext.tsv were not generated; "
-                "pass --game-lib with your own Android libMyGame.so",
+                "warning: soundlist.tsv and gametext.tsv were intentionally not generated; "
+                "this output is not a playable game package",
                 file=sys.stderr,
             )
     except FileNotFoundError as exc:
