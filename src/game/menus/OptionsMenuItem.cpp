@@ -1,6 +1,8 @@
 #include "OptionsMenuItem.h"
 
-#include "Globals.h"\n\n#include <new>
+#include "Globals.h"
+
+#include <new>
 
 USING_NS_CC;
 
