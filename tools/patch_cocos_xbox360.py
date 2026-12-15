@@ -285,6 +285,26 @@ def patch_renderer(path: Path) -> None:
 
 def patch_texture2d(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
+    # Keep a small, targeted hardware trace for non-RGBA assets. The console
+    # report described a colour cast, and the original asset/decoded format
+    # is needed to distinguish packed-pixel byte order from channel order.
+    source = replace_once(
+        source,
+        "bool Texture2D::initWithImage(Image *image, PixelFormat format)\\n{\\n",
+        "bool Texture2D::initWithImage(Image *image, PixelFormat format)\\n{\\n"
+        "#if defined(OW_XBOX360)\\n"
+        "    if (image != nullptr && image->getRenderFormat() != Texture2D::PixelFormat::RGBA8888 && image->getRenderFormat() != Texture2D::PixelFormat::RGB888) {\\n"
+        "        const unsigned char* pixels = image->getData();\\n"
+        "        const ssize_t length = image->getDataLen();\\n"
+        "        CCLOG(\\\"OpenWheels Xbox: source texture %s format=%d size=%dx%d first=%02X %02X %02X %02X\\\",\\n"
+        "            image->getFilePath().c_str(), static_cast<int>(image->getRenderFormat()),\\n"
+        "            image->getWidth(), image->getHeight(),\\n"
+        "            length > 0 ? pixels[0] : 0, length > 1 ? pixels[1] : 0,\\n"
+        "            length > 2 ? pixels[2] : 0, length > 3 ? pixels[3] : 0);\\n"
+        "    }\\n"
+        "#endif\\n",
+        "Xbox non-RGBA texture diagnostics",
+    )
     source = replace_once(
         source,
         '#include "renderer/CCTexture2D.h"\n',
@@ -1913,14 +1933,15 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v4"
+    marker = cocos / ".openwheels-xbox360-patched-v5"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
         cocos / ".openwheels-xbox360-patched-v3",
+        cocos / ".openwheels-xbox360-patched-v4",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v4 already applied")
+        print("Cocos XSDK/Xenos patch v5 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -1971,8 +1992,8 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v4\\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, big-endian PNG, texture atlas, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v5\\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, big-endian PNG, texture atlas, non-RGBA texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
