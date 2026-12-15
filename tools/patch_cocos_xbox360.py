@@ -290,6 +290,23 @@ def patch_texture2d(path: Path) -> None:
     # is needed to distinguish packed-pixel byte order from channel order.
     source = replace_once(
         source,
+        "bool Texture2D::initWithImage(Image *image, PixelFormat format)\n{\n",
+        "bool Texture2D::initWithImage(Image *image, PixelFormat format)\n{\n"
+        "#if defined(OW_XBOX360)\n"
+        "    if (image != nullptr && image->getData() != nullptr && image->getRenderFormat() != Texture2D::PixelFormat::RGBA8888 && image->getRenderFormat() != Texture2D::PixelFormat::RGB888) {\n"
+        "        const unsigned char* pixels = image->getData();\n"
+        "        const ssize_t length = image->getDataLen();\n"
+        '        CCLOG("OpenWheels Xbox: source texture %s format=%d size=%dx%d first=%02X %02X %02X %02X",\n'
+        "            image->getFilePath().c_str(), static_cast<int>(image->getRenderFormat()),\n"
+        "            image->getWidth(), image->getHeight(),\n"
+        "            length > 0 ? pixels[0] : 0, length > 1 ? pixels[1] : 0,\n"
+        "            length > 2 ? pixels[2] : 0, length > 3 ? pixels[3] : 0);\n"
+        "    }\n"
+        "#endif\n",
+        "Xbox non-RGBA texture diagnostics",
+    )
+    source = replace_once(
+        source,
         "bool Texture2D::initWithImage(Image *image, PixelFormat format)\\n{\\n",
         "bool Texture2D::initWithImage(Image *image, PixelFormat format)\\n{\\n"
         "#if defined(OW_XBOX360)\\n"
