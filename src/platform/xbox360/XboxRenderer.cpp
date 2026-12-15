@@ -557,6 +557,15 @@ TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba
         return kInvalidTexture;
     }
 
+    static uint32_t textureTraceCount = 0;
+    if (textureTraceCount++ < 96) {
+        xsdk_log_write(
+            "OpenWheels: RGBA texture upload id=%u size=%ux%u row=%u first=%u,%u,%u,%u",
+            static_cast<unsigned>(slot + 1), static_cast<unsigned>(width),
+            static_cast<unsigned>(height), static_cast<unsigned>(rowBytes),
+            static_cast<unsigned>(rgba[0]), static_cast<unsigned>(rgba[1]),
+            static_cast<unsigned>(rgba[2]), static_cast<unsigned>(rgba[3]));
+    }
     xsdk_texture_upload(&record.texture, 0, rgba, rowBytes);
     xsdk_gpu_invalidate(record.texture.address, record.texture.size_bytes);
 
