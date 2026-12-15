@@ -335,16 +335,8 @@ bool initialize()
     // triangles. Route them through the textured shader with a white texel so
     // they share the known-good sprite path instead of depending on a second
     // shader/input-layout path.
-    static const uint8_t whitePixels[8 * 8 * 4] = {
-        255, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 255, 255, 255, 255, 255, 255
-    };
+    static uint8_t whitePixels[8 * 8 * 4];
+    std::memset(whitePixels, 0xFF, sizeof(whitePixels));
     g_solidWhiteTexture = createTextureRGBA(8, 8, whitePixels, 8 * 4);
     if (g_solidWhiteTexture == kInvalidTexture) {
         xsdk_log_write("OpenWheels: failed to create white fallback texture for solid geometry");
