@@ -26,17 +26,26 @@ bool drawTriangles(
         return false;
 
     if (texture == 0 || texture == renderer::kInvalidTexture) {
-        static std::vector<renderer::SolidVertex> solid;
+        const renderer::TextureId white = renderer::solidWhiteTexture();
+        if (white == renderer::kInvalidTexture)
+            return false;
+
+        // The Xenos sprite path is already used by the title's image assets.
+        // Sampling a white texel preserves each vertex colour while avoiding
+        // a separate solid-shader pipeline for DrawNode and menu geometry.
+        static std::vector<renderer::TexturedVertex> solid;
         solid.resize(vertexCount);
         for (uint32_t i = 0; i < vertexCount; ++i) {
-            solid[i] = {
-                vertices[i].x,
-                vertices[i].y,
-                static_cast<float>(vertices[i].r) / 255.0f,
-                static_cast<float>(vertices[i].g) / 255.0f,
-                static_cast<float>(vertices[i].b) / 255.0f,
-                static_cast<float>(vertices[i].a) / 255.0f
-            };
+            const Vertex& source = vertices[i];
+            renderer::TexturedVertex& destination = solid[i];
+            destination.x = source.x;
+            destination.y = source.y;
+            destination.r = static_cast<float>(source.r) / 255.0f;
+            destination.g = static_cast<float>(source.g) / 255.0f;
+            destination.b = static_cast<float>(source.b) / 255.0f;
+            destination.a = static_cast<float>(source.a) / 255.0f;
+            destination.u = 0.5f;
+            destination.v = 0.5f;
         }
 
         renderer::setMvp(projectionMatrix);
@@ -47,8 +56,8 @@ bool drawTriangles(
             const uint32_t count = remaining > kMaxIndicesPerDraw
                 ? kMaxIndicesPerDraw
                 : remaining;
-            if (!renderer::drawIndexedSolidTriangles(
-                    solid.data(), vertexCount, indices + firstIndex, count)) {
+            if (!renderer::drawIndexedTexturedTriangles(
+                    white, solid.data(), vertexCount, indices + firstIndex, count)) {
                 return false;
             }
             firstIndex += count;
