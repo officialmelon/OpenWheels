@@ -100,13 +100,27 @@ def generate_runtime_tables(game_library: Path, destination: Path, ios_binary: P
     subprocess.run(command, check=True)
 
 
-def require_runtime_tables(game_library: Path | None, allow_missing: bool) -> None:
-    """Prevent accidentally staging a playable package without game-data tables."""
-    if game_library is None and not allow_missing:
+def require_runtime_tables(
+    game_library: Path | None,
+    source: Path,
+    destination: Path,
+    allow_missing: bool,
+) -> None:
+    """Require runtime tables unless they are supplied or generated for staging."""
+    if game_library is not None or allow_missing:
+        return
+
+    required = ("soundlist.tsv", "gametext.tsv")
+    missing = [
+        name for name in required
+        if not (source / name).is_file() and not (destination / name).is_file()
+    ]
+    if missing:
         raise ValueError(
-            "playable Xbox packages require --game-lib to generate soundlist.tsv "
-            "and gametext.tsv; use --allow-missing-runtime-tables only for "
-            "asset inspection or diagnostics"
+            "playable Xbox packages require soundlist.tsv and gametext.tsv; "
+            f"missing {', '.join(missing)} from --source/--destination. "
+            "Supply the existing tables or pass --game-lib to generate them; "
+            "use --allow-missing-runtime-tables only for diagnostic staging"
         )
 
 
@@ -133,11 +147,16 @@ def main() -> int:
         parser.error("--ios-binary requires --game-lib")
 
     try:
-        require_runtime_tables(args.game_lib, args.allow_missing_runtime_tables)
+        require_runtime_tables(
+            args.game_lib, args.source, args.destination,
+            args.allow_missing_runtime_tables,
+        )
         copied, converted = stage_assets(args.source, args.destination, args.ffmpeg)
         print(f"staged {copied} files and converted {converted} audio files to OGG")
         if args.game_lib is not None:
             generate_runtime_tables(args.game_lib, args.destination, args.ios_binary)
+        elif all((args.destination / name).is_file() for name in ("soundlist.tsv", "gametext.tsv")):
+            print("using the supplied soundlist.tsv and gametext.tsv")
         else:
             print(
                 "warning: soundlist.tsv and gametext.tsv were intentionally not generated; "
