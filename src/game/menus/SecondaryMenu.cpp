@@ -60,6 +60,11 @@ void SecondaryMenu::addHeader()
     Vec2 origin = Director::getInstance()->getVisibleOrigin();
 
     _headerLabel = Label::createWithTTF(_title, "fonts/ClarendonLTStd-Bold.ttf", (float)_headerFontSize);
+    if (!_headerLabel)
+    {
+        cocos2d::log("SecondaryMenu: failed to create TTF header '%s'", _title.c_str());
+        return;
+    }
     _headerLabel->setAlignment(TextHAlignment::CENTER);
     _headerLabel->setColor(globals::colors::blue);
     _headerLabel->setAnchorPoint(Vec2(0.5f, 1.0f));
