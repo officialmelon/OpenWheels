@@ -372,7 +372,28 @@ void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
 bool setPresentationTarget(uint32_t width, uint32_t height)
 {
     if (!g_initialized || width == 0 || height == 0 || g_renderTargetActive || !waitForAllDraws()) return false;
-    xsdk_gpu_set_target(width, height);
+    // The title renders at 1280x720. Two-sample Xenos MSAA fits the
+    // colour-only eDRAM budget at that size and smooths the polygon edges
+    // used by curved level outlines and menu artwork. Fall back safely for
+    // larger display modes that exceed the hardware tile budget.
+    const uint32_t msaaTiles = xsdk_gpu_target_sample_tiles(width, height, 2);
+    if (msaaTiles != 0 && msaaTiles <= XSDK_EDRAM_TILES) {
+        xsdk_gpu_set_target_samples(width, height, 2);
+        static bool loggedMsaa = false;
+        if (!loggedMsaa) {
+            xsdk_log_write("OpenWheels: presentation uses 2x MSAA (%u eDRAM tiles)",
+                           static_cast<unsigned>(msaaTiles));
+            loggedMsaa = true;
+        }
+    } else {
+        xsdk_gpu_set_target(width, height);
+        static bool loggedFallback = false;
+        if (!loggedFallback) {
+            xsdk_log_write("OpenWheels: presentation uses 1x sampling (%u eDRAM tiles required)",
+                           static_cast<unsigned>(msaaTiles));
+            loggedFallback = true;
+        }
+    }
     std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
     g_currentTarget.valid = true; g_currentTarget.presentation = true;
     g_currentTarget.width = width; g_currentTarget.height = height;
