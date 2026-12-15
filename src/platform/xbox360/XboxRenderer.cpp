@@ -79,6 +79,7 @@ uint32_t g_currentDrawBuffer = kDrawBufferCount - 1;
 uint32_t g_indexStaging[kIndexBufferBytes / sizeof(uint32_t)] = {};
 bool g_drawBufferAcquired = false;
 bool g_initialized = false;
+TextureId g_solidWhiteTexture = kInvalidTexture;
 float g_mvp[16] = {
     1, 0, 0, 0,
     0, 1, 0, 0,
@@ -191,6 +192,7 @@ void freeResources()
     std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
     std::memset(&g_parentTarget, 0, sizeof(g_parentTarget));
     g_renderTargetActive = false;
+    g_solidWhiteTexture = kInvalidTexture;
     g_initialized = false;
 }
 
@@ -328,7 +330,35 @@ bool initialize()
     };
     xsdk_gpu_blend_state(&g_alphaBlend, &blend);
     g_initialized = true;
+
+    // DrawNode, menu backgrounds and controller focus use untextured Cocos
+    // triangles. Route them through the textured shader with a white texel so
+    // they share the known-good sprite path instead of depending on a second
+    // shader/input-layout path.
+    static const uint8_t whitePixels[8 * 8 * 4] = {
+        255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255
+    };
+    g_solidWhiteTexture = createTextureRGBA(8, 8, whitePixels, 8 * 4);
+    if (g_solidWhiteTexture == kInvalidTexture) {
+        xsdk_log_write("OpenWheels: failed to create white fallback texture for solid geometry");
+        freeResources();
+        return false;
+    }
+    xsdk_log_write("OpenWheels: solid geometry uses textured white fallback (texture %u)",
+                   static_cast<unsigned>(g_solidWhiteTexture));
     return true;
+}
+
+TextureId solidWhiteTexture()
+{
+    return g_solidWhiteTexture;
 }
 
 void setMvp(const float matrix[16])
