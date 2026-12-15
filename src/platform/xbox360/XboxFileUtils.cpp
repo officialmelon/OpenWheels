@@ -45,6 +45,17 @@ public:
         if (stat(resolved.c_str(), &info) == 0 && S_ISREG(info.st_mode))
             return resolved;
 
+        // Runtime-generated tables (gametext.tsv and soundlist.tsv) are
+        // installed beside the XEX by some package layouts. Cocos' default
+        // resource root is game:/assets/, so its normal lookup never checks
+        // the title root. Keep absolute drive paths untouched and fall back
+        // to the XEX directory for relative resources.
+        if (!isAbsolutePath(filename)) {
+            const std::string titleRootResolved = std::string("game:/") + filename;
+            if (stat(titleRootResolved.c_str(), &info) == 0 && S_ISREG(info.st_mode))
+                return titleRootResolved;
+        }
+
         // The Xbox FAudio backend decodes Ogg Vorbis. Asset staging
         // transcodes common source formats to same-stem OGG files; preserve
         // the original game-side path and resolve its OGG counterpart.
