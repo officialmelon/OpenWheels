@@ -285,25 +285,26 @@ def patch_renderer(path: Path) -> None:
 
 def patch_texture2d(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
-    # Keep a small, targeted hardware trace for non-RGBA assets. The console
-    # report described a colour cast, and the original asset/decoded format
-    # is needed to distinguish packed-pixel byte order from channel order.
+    # Trace all decoded source formats, including ordinary RGBA PNGs. The
+    # hardware report now has a global blue cast, so logging only unusual
+    # formats would miss the most common upload path.
     source = replace_once(
         source,
         "bool Texture2D::initWithImage(Image *image, PixelFormat format)\n{\n",
         "bool Texture2D::initWithImage(Image *image, PixelFormat format)\n{\n"
         "#if defined(OW_XBOX360)\n"
-        "    if (image != nullptr && image->getData() != nullptr && image->getRenderFormat() != Texture2D::PixelFormat::RGBA8888 && image->getRenderFormat() != Texture2D::PixelFormat::RGB888) {\n"
+        "    static unsigned int xboxTextureTraceCount = 0;\n"
+        "    if (image != nullptr && image->getData() != nullptr && xboxTextureTraceCount++ < 512) {\n"
         "        const unsigned char* pixels = image->getData();\n"
         "        const ssize_t length = image->getDataLen();\n"
-        '        CCLOG("OpenWheels Xbox: source texture %s format=%d size=%dx%d first=%02X %02X %02X %02X",\n'
+        '        CCLOG("OpenWheels Xbox: source texture %s format=%d size=%dx%d bytes=%ld first=%02X %02X %02X %02X",\n'
         "            image->getFilePath().c_str(), static_cast<int>(image->getRenderFormat()),\n"
-        "            image->getWidth(), image->getHeight(),\n"
+        "            image->getWidth(), image->getHeight(), static_cast<long>(length),\n"
         "            length > 0 ? pixels[0] : 0, length > 1 ? pixels[1] : 0,\n"
         "            length > 2 ? pixels[2] : 0, length > 3 ? pixels[3] : 0);\n"
         "    }\n"
         "#endif\n",
-        "Xbox non-RGBA texture diagnostics",
+        "Xbox all-format texture diagnostics",
     )
     source = replace_once(
         source,
@@ -1971,9 +1972,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v3",
         cocos / ".openwheels-xbox360-patched-v4",
         cocos / ".openwheels-xbox360-patched-v5",
+        cocos / ".openwheels-xbox360-patched-v6",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v6 already applied")
+        print("Cocos XSDK/Xenos patch v7 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2024,7 +2026,7 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v6\n", encoding="utf-8")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v7\n", encoding="utf-8")
     print("Applied XSDK/Xenos renderer, big-endian PNG and PVRv3, texture atlas, non-RGBA texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
