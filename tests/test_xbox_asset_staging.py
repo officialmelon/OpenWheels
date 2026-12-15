@@ -50,8 +50,8 @@ class XboxAssetStagingTests(unittest.TestCase):
             source = root / "source"
             destination = root / "staged"
             source.mkdir()
-            (source / "soundlist.tsv").write_text("0\\tbutton\\tbutton\\n", encoding="utf-8")
-            (source / "gametext.tsv").write_text("start\\tStart\\n", encoding="utf-8")
+            (source / "soundlist.tsv").write_text("0\tbutton\tbutton\n", encoding="utf-8")
+            (source / "gametext.tsv").write_text("start\tStart\n", encoding="utf-8")
             require_runtime_tables(None, source, destination, False)
 
     def test_existing_destination_runtime_tables_satisfy_requirement(self) -> None:
@@ -60,8 +60,8 @@ class XboxAssetStagingTests(unittest.TestCase):
             source = root / "source"
             destination = root / "staged"
             destination.mkdir()
-            (destination / "soundlist.tsv").write_text("0\\tbutton\\tbutton\\n", encoding="utf-8")
-            (destination / "gametext.tsv").write_text("start\\tStart\\n", encoding="utf-8")
+            (destination / "soundlist.tsv").write_text("0\tbutton\tbutton\n", encoding="utf-8")
+            (destination / "gametext.tsv").write_text("start\tStart\n", encoding="utf-8")
             require_runtime_tables(None, source, destination, False)
 
     def test_diagnostic_staging_may_explicitly_omit_runtime_tables(self) -> None:
