@@ -1314,6 +1314,7 @@ def patch_render_targets(cocos: Path) -> None:
         '#include <cstdlib>\n'
         '#include <cstring>\n'
         '#include "platform/xbox360/XboxRenderer.h"\n'
+        '#include "xsdk/log.h"\n'
         '#endif\n',
         "Xbox RenderTexture renderer include",
     )
