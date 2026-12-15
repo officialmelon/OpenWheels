@@ -11,6 +11,7 @@ enum TextureAddressMode {
     kTextureAddressMirror
 };
 bool initialize();
+TextureId solidWhiteTexture();
 bool setTextureFiltering(TextureId texture, bool linear);
 bool setTextureParameters(
     TextureId texture,
