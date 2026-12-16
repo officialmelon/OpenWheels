@@ -93,6 +93,7 @@ struct RenderTargetState {
     bool presentation;
     uint32_t width;
     uint32_t height;
+    uint32_t samples;
     uint32_t colorTile;
     uint32_t depthTile;
     TextureId texture;
@@ -377,8 +378,10 @@ bool setPresentationTarget(uint32_t width, uint32_t height)
     // used by curved level outlines and menu artwork. Fall back safely for
     // larger display modes that exceed the hardware tile budget.
     const uint32_t msaaTiles = xsdk_gpu_target_sample_tiles(width, height, 2);
+    uint32_t presentationSamples = 1;
     if (msaaTiles != 0 && msaaTiles <= XSDK_EDRAM_TILES) {
-        xsdk_gpu_set_target_samples(width, height, 2);
+        presentationSamples = 2;
+        xsdk_gpu_set_target_samples(width, height, presentationSamples);
         static bool loggedMsaa = false;
         if (!loggedMsaa) {
             xsdk_log_write("OpenWheels: presentation uses 2x MSAA (%u eDRAM tiles)",
@@ -397,6 +400,7 @@ bool setPresentationTarget(uint32_t width, uint32_t height)
     std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
     g_currentTarget.valid = true; g_currentTarget.presentation = true;
     g_currentTarget.width = width; g_currentTarget.height = height;
+    g_currentTarget.samples = presentationSamples;
     g_currentTarget.viewportWidth = static_cast<float>(width); g_currentTarget.viewportHeight = static_cast<float>(height);
     g_currentTarget.scissorWidth = width; g_currentTarget.scissorHeight = height;
     xsdk_gpu_set_viewport(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f);
@@ -465,6 +469,7 @@ bool beginRenderTarget(TextureId texture, bool clearsColor)
     xsdk_gpu_set_target_at(width, height, colorTile, depthTile);
     std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
     g_currentTarget.valid = true; g_currentTarget.width = width; g_currentTarget.height = height;
+    g_currentTarget.samples = 1;
     g_currentTarget.colorTile = colorTile; g_currentTarget.depthTile = depthTile; g_currentTarget.texture = texture;
     g_currentTarget.viewportWidth = static_cast<float>(width); g_currentTarget.viewportHeight = static_cast<float>(height);
     g_currentTarget.scissorWidth = width; g_currentTarget.scissorHeight = height;
@@ -504,7 +509,10 @@ bool endRenderTarget(TextureId texture)
     g_renderTargetActive = false;
     std::memset(&g_parentTarget, 0, sizeof(g_parentTarget));
     if (!parent.valid || !parent.presentation) { std::memset(&g_currentTarget, 0, sizeof(g_currentTarget)); return false; }
-    xsdk_gpu_set_target(parent.width, parent.height);
+    if (parent.samples > 1)
+        xsdk_gpu_set_target_samples(parent.width, parent.height, parent.samples);
+    else
+        xsdk_gpu_set_target(parent.width, parent.height);
     g_currentTarget = parent;
     xsdk_gpu_set_viewport(parent.viewportX, parent.viewportY, parent.viewportWidth, parent.viewportHeight, 0.0f, 1.0f);
     xsdk_gpu_set_scissor(parent.scissorX, parent.scissorY, parent.scissorWidth, parent.scissorHeight);
