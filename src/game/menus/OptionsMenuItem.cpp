@@ -46,7 +46,17 @@ bool OptionsMenuItem::init(std::string text, int tag, const std::function<void(R
     }
     if (!_textLabel)
     {
-        cocos2d::log("OptionsMenuItem: both Clarendon TTF faces failed for '%s'", text.c_str());
+        cocos2d::log("OptionsMenuItem: Clarendon unavailable for '%s'; trying Arial Bold", text.c_str());
+        _textLabel = Label::createWithTTF(text, "fonts/Arial Bold.ttf", 100.0f);
+    }
+    if (!_textLabel)
+    {
+        cocos2d::log("OptionsMenuItem: Arial Bold unavailable for '%s'; trying Arial", text.c_str());
+        _textLabel = Label::createWithTTF(text, "fonts/Arial.ttf", 100.0f);
+    }
+    if (!_textLabel)
+    {
+        cocos2d::log("OptionsMenuItem: all Clarendon and Arial fonts failed for '%s'", text.c_str());
         return false;
     }
 
