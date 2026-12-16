@@ -1047,6 +1047,49 @@ def patch_font_freetype(cocos: Path) -> None:
     )
     source = replace_once(
         source,
+        "        if (foundIndex == -1)\n"
+        "        {\n"
+        "            return false;\n"
+        "        }\n",
+        "        if (foundIndex == -1)\n"
+        "        {\n"
+        "#if defined(OW_XBOX360)\n"
+        "            xsdk_log_write(\"OpenWheels Xbox: FreeType found no usable character map in '%s'\", fontName.c_str());\n"
+        "#endif\n"
+        "            return false;\n"
+        "        }\n",
+        "Xbox FreeType missing character map diagnostic",
+    )
+    source = replace_once(
+        source,
+        "        if (FT_Select_Charmap(face, _encoding))\n"
+        "        {\n"
+        "            return false;\n"
+        "        }\n",
+        "        if (FT_Select_Charmap(face, _encoding))\n"
+        "        {\n"
+        "#if defined(OW_XBOX360)\n"
+        "            xsdk_log_write(\"OpenWheels Xbox: FreeType failed to select character map for '%s'\", fontName.c_str());\n"
+        "#endif\n"
+        "            return false;\n"
+        "        }\n",
+        "Xbox FreeType character map selection diagnostic",
+    )
+    source = replace_once(
+        source,
+        "    if (FT_Set_Char_Size(face, fontSizePoints, fontSizePoints, dpi, dpi))\n"
+        "        return false;\n",
+        "    if (FT_Set_Char_Size(face, fontSizePoints, fontSizePoints, dpi, dpi))\n"
+        "    {\n"
+        "#if defined(OW_XBOX360)\n"
+        "        xsdk_log_write(\"OpenWheels Xbox: FreeType failed to set size %d for '%s'\", fontSizePoints, fontName.c_str());\n"
+        "#endif\n"
+        "        return false;\n"
+        "    }\n",
+        "Xbox FreeType character size diagnostic",
+    )
+    source = replace_once(
+        source,
         "        if (s_cacheFontData[fontName].data.isNull())\n"
         "        {\n"
         "            return false;\n"
