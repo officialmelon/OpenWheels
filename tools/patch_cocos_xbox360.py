@@ -303,8 +303,20 @@ def patch_texture2d(path: Path) -> None:
         "            length > 0 ? pixels[0] : 0, length > 1 ? pixels[1] : 0,\n"
         "            length > 2 ? pixels[2] : 0, length > 3 ? pixels[3] : 0);\n"
         "    }\n"
+        "#endif\n"
+        "#if defined(OW_XBOX360)\n"
+        "    // Cocos' RGBA4444 default is a mobile memory optimization. The Xbox\n"
+        "    // renderer stores every texture as RGBA8, so preserve the decoded\n"
+        "    // 8-bit source channels instead of quantizing them to four bits.\n"
+        "    if (image != nullptr && format == PixelFormat::RGBA4444 &&\n"
+        "        (image->getRenderFormat() == PixelFormat::RGBA8888 ||\n"
+        "         image->getRenderFormat() == PixelFormat::BGRA8888)) {\n"
+        "        xsdk_log_write(\"OpenWheels Xbox: preserving 8-bit alpha texture source format=%d instead of RGBA4444\",\n"
+        "            static_cast<int>(image->getRenderFormat()));\n"
+        "        format = image->getRenderFormat();\n"
+        "    }\n"
         "#endif\n",
-        "Xbox all-format texture diagnostics",
+        "Xbox texture diagnostics and RGBA8 preservation",
     )
     source = replace_once(
         source,
@@ -378,9 +390,10 @@ def patch_texture2d(path: Path) -> None:
                 r = g = b = src[0]; a = src[1]; break;
             case Texture2D::PixelFormat::RGB565:
             {
-                // PVR packed pixels are serialized as little-endian 16-bit words.
-                const uint16_t value = static_cast<uint16_t>(src[0]) |
-                    (static_cast<uint16_t>(src[1]) << 8);
+                // Cocos packs these formats through uint16_t writes on Xenon.
+                // Xenon is big-endian, so the first byte is the word high byte.
+                const uint16_t value = (static_cast<uint16_t>(src[0]) << 8) |
+                    static_cast<uint16_t>(src[1]);
                 r = static_cast<uint8_t>(((value >> 11) & 0x1f) * 255 / 31);
                 g = static_cast<uint8_t>(((value >> 5) & 0x3f) * 255 / 63);
                 b = static_cast<uint8_t>((value & 0x1f) * 255 / 31);
@@ -388,9 +401,10 @@ def patch_texture2d(path: Path) -> None:
             }
             case Texture2D::PixelFormat::RGBA4444:
             {
-                // PVR packed pixels are serialized as little-endian 16-bit words.
-                const uint16_t value = static_cast<uint16_t>(src[0]) |
-                    (static_cast<uint16_t>(src[1]) << 8);
+                // Cocos packs these formats through uint16_t writes on Xenon.
+                // Xenon is big-endian, so the first byte is the word high byte.
+                const uint16_t value = (static_cast<uint16_t>(src[0]) << 8) |
+                    static_cast<uint16_t>(src[1]);
                 r = static_cast<uint8_t>(((value >> 12) & 0x0f) * 17);
                 g = static_cast<uint8_t>(((value >> 8) & 0x0f) * 17);
                 b = static_cast<uint8_t>(((value >> 4) & 0x0f) * 17);
@@ -399,9 +413,10 @@ def patch_texture2d(path: Path) -> None:
             }
             case Texture2D::PixelFormat::RGB5A1:
             {
-                // PVR packed pixels are serialized as little-endian 16-bit words.
-                const uint16_t value = static_cast<uint16_t>(src[0]) |
-                    (static_cast<uint16_t>(src[1]) << 8);
+                // Cocos packs these formats through uint16_t writes on Xenon.
+                // Xenon is big-endian, so the first byte is the word high byte.
+                const uint16_t value = (static_cast<uint16_t>(src[0]) << 8) |
+                    static_cast<uint16_t>(src[1]);
                 r = static_cast<uint8_t>(((value >> 11) & 0x1f) * 255 / 31);
                 g = static_cast<uint8_t>(((value >> 6) & 0x1f) * 255 / 31);
                 b = static_cast<uint8_t>(((value >> 1) & 0x1f) * 255 / 31);
@@ -1993,7 +2008,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v10"
+    marker = cocos / ".openwheels-xbox360-patched-v11"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2004,9 +2019,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v7",
         cocos / ".openwheels-xbox360-patched-v8",
         cocos / ".openwheels-xbox360-patched-v9",
+        cocos / ".openwheels-xbox360-patched-v10",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v9 already applied")
+        print("Cocos XSDK/Xenos patch v11 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2057,8 +2073,8 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v10\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, big-endian PNG and PVRv3, release-safe texture atlas upload/update diagnostics, packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v11\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, release-safe texture atlas upload/update diagnostics, packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
