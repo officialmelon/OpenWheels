@@ -1019,6 +1019,118 @@ def patch_camera(cocos: Path) -> None:
 
 
 
+
+def patch_label_texture_atlas(cocos: Path) -> None:
+    """Route Label's immediate TextureAtlas draws through the Xenos batch bridge."""
+    header = cocos / "cocos/renderer/CCTextureAtlas.h"
+    source = header.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "    void drawQuads();\n",
+        "    void drawQuads();\n"
+        "#if defined(OW_XBOX360)\n"
+        "    // Cocos Label draws glyph atlases with raw glDrawElements instead of\n"
+        "    // submitting TrianglesCommand objects. Route those quads to Xenos.\n"
+        "    void drawQuadsXenos(const float* modelViewMatrix, const float* tintColor,\n"
+        "                       unsigned int blendSource, unsigned int blendDestination);\n"
+        "#endif\n",
+        "Xenos texture atlas draw declaration",
+    )
+    header.write_text(source, encoding="utf-8")
+
+    atlas = cocos / "cocos/renderer/CCTextureAtlas.cpp"
+    source = atlas.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '#include "platform/CCGL.h"\n',
+        '#include "platform/CCGL.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxCocosRendererBridge.h"\n'
+        '#include <vector>\n'
+        '#endif\n',
+        "Xenos texture atlas bridge include",
+    )
+    method = (
+        "#if defined(OW_XBOX360)\n"
+        "void TextureAtlas::drawQuadsXenos(const float* modelViewMatrix, const float* tintColor,\n"
+        "                                  unsigned int blendSource, unsigned int blendDestination)\n"
+        "{\n"
+        "    if (_texture == nullptr || _quads == nullptr || _indices == nullptr ||\n"
+        "        modelViewMatrix == nullptr || tintColor == nullptr || _totalQuads <= 0 ||\n"
+        "        _totalQuads > _capacity || _totalQuads > 16384)\n"
+        "        return;\n"
+        "\n"
+        "    const Mat4& projection = Director::getInstance()->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);\n"
+        "    Mat4 modelView;\n"
+        "    memcpy(modelView.m, modelViewMatrix, sizeof(modelView.m));\n"
+        "    const Mat4 mvp = projection * modelView;\n"
+        "\n"
+        "    static std::vector<openwheels::xbox360::cocos::Vertex> converted;\n"
+        "    const uint32_t vertexCount = static_cast<uint32_t>(_totalQuads) * 4u;\n"
+        "    const uint32_t indexCount = static_cast<uint32_t>(_totalQuads) * 6u;\n"
+        "    converted.resize(vertexCount);\n"
+        "    const V3F_C4B_T2F* source = reinterpret_cast<const V3F_C4B_T2F*>(_quads);\n"
+        "    for (uint32_t i = 0; i < vertexCount; ++i)\n"
+        "    {\n"
+        "        auto& destination = converted[i];\n"
+        "        destination.x = source[i].vertices.x;\n"
+        "        destination.y = source[i].vertices.y;\n"
+        "        destination.z = source[i].vertices.z;\n"
+        "        destination.r = static_cast<uint8_t>(source[i].colors.r * tintColor[0] + 0.5f);\n"
+        "        destination.g = static_cast<uint8_t>(source[i].colors.g * tintColor[1] + 0.5f);\n"
+        "        destination.b = static_cast<uint8_t>(source[i].colors.b * tintColor[2] + 0.5f);\n"
+        "        destination.a = static_cast<uint8_t>(source[i].colors.a * tintColor[3] + 0.5f);\n"
+        "        destination.u = source[i].texCoords.u;\n"
+        "        destination.v = source[i].texCoords.v;\n"
+        "    }\n"
+        "    static_assert(sizeof(V3F_C4B_T2F) == sizeof(openwheels::xbox360::cocos::Vertex),\n"
+        "                  \"Cocos texture-atlas vertices must match the Xenos bridge layout\");\n"
+        "    const bool drawn = openwheels::xbox360::cocos::drawTriangles(\n"
+        "        static_cast<openwheels::xbox360::renderer::TextureId>(_texture->getName()),\n"
+        "        converted.data(), vertexCount, reinterpret_cast<const uint16_t*>(_indices),\n"
+        "        indexCount, mvp.m, blendSource, blendDestination);\n"
+        "    if (!drawn)\n"
+        "        CCLOGERROR(\"OpenWheels Xbox: glyph TextureAtlas draw failed (%u quads)\",\n"
+        "                   static_cast<unsigned>(_totalQuads));\n"
+        "}\n"
+        "#endif\n\n"
+    )
+    source = replace_once(
+        source,
+        "void TextureAtlas::drawNumberOfQuads(ssize_t numberOfQuads)\n{\n",
+        method + "void TextureAtlas::drawNumberOfQuads(ssize_t numberOfQuads)\n{\n",
+        "Xenos texture atlas draw implementation",
+    )
+    atlas.write_text(source, encoding="utf-8")
+
+    label = cocos / "cocos/2d/CCLabel.cpp"
+    source = label.read_text(encoding="utf-8")
+    source = wrap_xbox_function(
+        source,
+        "void Label::onDrawShadow(GLProgram* glProgram, const Color4F& shadowColor)\n{\n",
+        "void Label::onDraw(const Mat4& transform, bool /*transformUpdated*/)\n",
+        "    (void)glProgram;\n"
+        "    for (auto&& it : _letters) it.second->updateTransform();\n"
+        "    const float tint[4] = { shadowColor.r, shadowColor.g, shadowColor.b, shadowColor.a };\n"
+        "    for (auto&& batchNode : _batchNodes)\n"
+        "        batchNode->getTextureAtlas()->drawQuadsXenos(\n"
+        "            _shadowTransform.m, tint, _blendFunc.src, _blendFunc.dst);\n",
+        "Xenos Label shadow atlas draw",
+    )
+    source = wrap_xbox_function(
+        source,
+        "void Label::onDraw(const Mat4& transform, bool /*transformUpdated*/)\n{\n",
+        "void Label::draw(Renderer *renderer, const Mat4 &transform, uint32_t flags)\n",
+        "    for (auto&& it : _letters) it.second->updateTransform();\n"
+        "    const float tint[4] = { _textColorF.r, _textColorF.g, _textColorF.b, _textColorF.a };\n"
+        "    for (auto&& batchNode : _batchNodes)\n"
+        "        batchNode->getTextureAtlas()->drawQuadsXenos(\n"
+        "            transform.m, tint, _blendFunc.src, _blendFunc.dst);\n",
+        "Xenos Label glyph atlas draw",
+    )
+    label.write_text(source, encoding="utf-8")
+
+
 def patch_font_freetype(cocos: Path) -> None:
     """Trace the TTF path used by Label::createWithTTF on the Xbox target."""
     path = cocos / "cocos/2d/CCFontFreeType.cpp"
@@ -2128,7 +2240,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v15"
+    marker = cocos / ".openwheels-xbox360-patched-v16"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2144,9 +2256,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v12",
         cocos / ".openwheels-xbox360-patched-v13",
         cocos / ".openwheels-xbox360-patched-v14",
+        cocos / ".openwheels-xbox360-patched-v15",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v15 already applied")
+        print("Cocos XSDK/Xenos patch v16 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2170,7 +2283,7 @@ def main() -> None:
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
     network_downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
     image = cocos / "cocos/platform/CCImage.cpp"
-    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout, network_downloader, image)
+    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout, network_downloader, image, cocos / "cocos/renderer/CCTextureAtlas.cpp", cocos / "cocos/renderer/CCTextureAtlas.h", cocos / "cocos/2d/CCLabel.cpp")
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
@@ -2199,8 +2312,9 @@ def main() -> None:
     patch_engine_platform(cocos)
     patch_network(cocos)
     patch_font_freetype(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v15\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, fast CPU-shadowed mutable font-atlas row uploads, glyph-mask coverage and draw diagnostics, complete FreeType initialization diagnostics, direct TTF load diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    patch_label_texture_atlas(cocos)
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v16\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, direct Cocos Label texture-atlas draws, fast CPU-shadowed mutable font-atlas uploads, glyph diagnostics, FreeType initialization diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
