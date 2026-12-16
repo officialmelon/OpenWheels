@@ -312,7 +312,7 @@ def patch_texture2d(path: Path) -> None:
         "        (image->getRenderFormat() == PixelFormat::RGBA8888 ||\n"
         "         image->getRenderFormat() == PixelFormat::BGRA8888 ||\n"
         "         image->getRenderFormat() == PixelFormat::RGB888)) {\n"
-        "        xsdk_log_write(\"OpenWheels Xbox: preserving 8-bit alpha texture source format=%d instead of RGBA4444\",\n"
+        "        xsdk_log_write(\"OpenWheels Xbox: preserving 8-bit texture source format=%d instead of RGBA4444\",\n"
         "            static_cast<int>(image->getRenderFormat()));\n"
         "        format = image->getRenderFormat();\n"
         "    }\n"
@@ -2506,32 +2506,32 @@ def patch_image(cocos: Path) -> None:
     # as a compressed format. Publish the actual decoded pixel layout instead.
     source = replace_once(
         source,
-        "    if (_unpack)\\n"
-        "    {\\n"
-        "        _data = _mipmaps[0].address;\\n"
-        "        _dataLen = _mipmaps[0].len;\\n"
-        "    }\\n",
-        "    if (_unpack)\\n"
-        "    {\\n"
-        "        _data = _mipmaps[0].address;\\n"
-        "        _dataLen = _mipmaps[0].len;\\n"
-        "#if defined(OW_XBOX360)\\n"
-        "        switch (pixelFormat)\\n"
-        "        {\\n"
-        "        case PVR3TexturePixelFormat::PVRTC2BPP_RGB:\\n"
-        "        case PVR3TexturePixelFormat::PVRTC2BPP_RGBA:\\n"
-        "        case PVR3TexturePixelFormat::PVRTC4BPP_RGB:\\n"
-        "        case PVR3TexturePixelFormat::PVRTC4BPP_RGBA:\\n"
-        "            _renderFormat = Texture2D::PixelFormat::RGBA8888;\\n"
-        "            break;\\n"
-        "        case PVR3TexturePixelFormat::ETC1:\\n"
-        "            _renderFormat = Texture2D::PixelFormat::RGB888;\\n"
-        "            break;\\n"
-        "        default:\\n"
-        "            break;\\n"
-        "        }\\n"
-        "#endif\\n"
-        "    }\\n",
+        "    if (_unpack)\n"
+        "    {\n"
+        "        _data = _mipmaps[0].address;\n"
+        "        _dataLen = _mipmaps[0].len;\n"
+        "    }\n",
+        "    if (_unpack)\n"
+        "    {\n"
+        "        _data = _mipmaps[0].address;\n"
+        "        _dataLen = _mipmaps[0].len;\n"
+        "#if defined(OW_XBOX360)\n"
+        "        switch (pixelFormat)\n"
+        "        {\n"
+        "        case PVR3TexturePixelFormat::PVRTC2BPP_RGB:\n"
+        "        case PVR3TexturePixelFormat::PVRTC2BPP_RGBA:\n"
+        "        case PVR3TexturePixelFormat::PVRTC4BPP_RGB:\n"
+        "        case PVR3TexturePixelFormat::PVRTC4BPP_RGBA:\n"
+        "            _renderFormat = Texture2D::PixelFormat::RGBA8888;\n"
+        "            break;\n"
+        "        case PVR3TexturePixelFormat::ETC1:\n"
+        "            _renderFormat = Texture2D::PixelFormat::RGB888;\n"
+        "            break;\n"
+        "        default:\n"
+        "            break;\n"
+        "        }\n"
+        "#endif\n"
+        "    }\n",
         "Xbox PVRv3 decompressed pixel-format correction",
     )
     path.write_text(source, encoding="utf-8")
@@ -2621,7 +2621,7 @@ def main() -> None:
     patch_draw_node(cocos)
     patch_motion_streak(cocos)
     patch_progress_timer(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v18\n", encoding="utf-8")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v19\n", encoding="utf-8")
     print("Applied XSDK/Xenos renderer, direct Cocos Label, DrawNode, MotionStreak and ProgressTimer triangle draws, fast CPU-shadowed mutable font-atlas uploads, glyph diagnostics, FreeType initialization diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, PVRTC/ETC PVRv3 decoded-format correction, big-endian PNG and PVRv3, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
