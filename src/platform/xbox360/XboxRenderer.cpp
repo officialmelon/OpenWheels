@@ -703,23 +703,30 @@ bool updateTextureRGBA(
 
 bool drawSolidTriangles(const SolidVertex* vertices, uint32_t vertexCount)
 {
-    if (!g_initialized || !vertices || vertexCount == 0 || vertexCount % 3 != 0 || vertexCount > kMaxVertices)
-        return false;
-    if (!acquireDrawBuffer()) return false;
-    const uint32_t byteCount = vertexCount * sizeof(SolidVertex);
-    if (!uploadVertices(vertices, byteCount)) {
-        g_drawBufferAcquired = false;
+    if (!g_initialized || vertices == nullptr || vertexCount == 0 ||
+        vertexCount % 3 != 0 || vertexCount > kMaxVertices ||
+        g_solidWhiteTexture == kInvalidTexture) {
         return false;
     }
-    xsdk_gpu_set_shaders(&g_solidVertexShader, &g_solidPixelShader);
-    xsdk_built_shader_set_literals(&ow_quad_vert);
-    xsdk_built_shader_set_literals(&ow_quad_frag);
-    xsdk_gpu_set_vertex_constants(OW_QUAD_VERT_PUSH, g_mvp, OW_QUAD_VERT_PUSH_REGISTERS);
-    xsdk_gpu_set_blend(&g_alphaBlend);
-    xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), byteCount);
-    xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, vertexCount);
-    retireDrawBuffer();
-    return true;
+
+    // Route all solid game geometry through the same Xenos textured pipeline
+    // used by ordinary sprites. Sampling the all-white fallback texel preserves
+    // vertex colour while avoiding a second shader/input-layout implementation.
+    static std::vector<TexturedVertex> converted;
+    converted.resize(vertexCount);
+    for (uint32_t i = 0; i < vertexCount; ++i) {
+        const SolidVertex& source = vertices[i];
+        TexturedVertex& destination = converted[i];
+        destination.x = source.x;
+        destination.y = source.y;
+        destination.r = source.r;
+        destination.g = source.g;
+        destination.b = source.b;
+        destination.a = source.a;
+        destination.u = 0.5f;
+        destination.v = 0.5f;
+    }
+    return drawTexturedTriangles(g_solidWhiteTexture, converted.data(), vertexCount);
 }
 
 bool drawIndexedSolidTriangles(
@@ -730,34 +737,32 @@ bool drawIndexedSolidTriangles(
 {
     if (!g_initialized || vertices == nullptr || indices == nullptr ||
         vertexCount == 0 || vertexCount > kMaxVertices ||
-        indexCount == 0 || indexCount > kMaxIndices || (indexCount % 3) != 0)
+        indexCount == 0 || indexCount > kMaxIndices || (indexCount % 3) != 0 ||
+        g_solidWhiteTexture == kInvalidTexture) {
         return false;
+    }
 
     for (uint32_t i = 0; i < indexCount; ++i) {
         if (indices[i] >= vertexCount)
             return false;
     }
 
-    if (!acquireDrawBuffer()) return false;
-    const uint32_t vertexBytes = vertexCount * sizeof(SolidVertex);
-    if (!uploadVertices(vertices, vertexBytes) || !uploadIndices(indices, indexCount)) {
-        g_drawBufferAcquired = false;
-        return false;
+    static std::vector<TexturedVertex> converted;
+    converted.resize(vertexCount);
+    for (uint32_t i = 0; i < vertexCount; ++i) {
+        const SolidVertex& source = vertices[i];
+        TexturedVertex& destination = converted[i];
+        destination.x = source.x;
+        destination.y = source.y;
+        destination.r = source.r;
+        destination.g = source.g;
+        destination.b = source.b;
+        destination.a = source.a;
+        destination.u = 0.5f;
+        destination.v = 0.5f;
     }
-
-    xsdk_gpu_set_shaders(&g_solidVertexShader, &g_solidPixelShader);
-    xsdk_built_shader_set_literals(&ow_quad_vert);
-    xsdk_built_shader_set_literals(&ow_quad_frag);
-    xsdk_gpu_set_vertex_constants(OW_QUAD_VERT_PUSH, g_mvp, OW_QUAD_VERT_PUSH_REGISTERS);
-    xsdk_gpu_set_blend(&g_alphaBlend);
-    xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), vertexBytes);
-    xsdk_gpu_draw_indexed(
-        XSDK_PRIMITIVE_TRIANGLE_LIST,
-        xsdk_gpu_address(currentIndexBuffer()),
-        indexCount,
-        false);
-    retireDrawBuffer();
-    return true;
+    return drawIndexedTexturedTriangles(
+        g_solidWhiteTexture, converted.data(), vertexCount, indices, indexCount);
 }
 
 bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, uint32_t vertexCount)
