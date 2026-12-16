@@ -126,19 +126,21 @@ bool waitForFence(uint32_t slot)
         return false;
     }
     fence = 0;
-    // The slot's commands have finished. Clear its use bit from each texture.
-    const uint8_t completedBit = static_cast<uint8_t>(1u << slot);
-    for (uint32_t i = 0; i < kTextureSlots; ++i)
-        g_textures[i].pendingDrawMask &= static_cast<uint8_t>(~completedBit);
     return true;
 }
 
 bool waitForTexture(TextureRecord& record)
 {
-    const uint8_t pending = record.pendingDrawMask;
+    // Wait only on fences for buffers that sampled this texture. A fence may
+    // already have been retired by the ring allocator, so clear the bit after
+    // waitForFence either way.
     for (uint32_t i = 0; i < kDrawBufferCount; ++i) {
-        if ((pending & static_cast<uint8_t>(1u << i)) != 0 && !waitForFence(i))
+        const uint8_t bit = static_cast<uint8_t>(1u << i);
+        if ((record.pendingDrawMask & bit) == 0)
+            continue;
+        if (!waitForFence(i))
             return false;
+        record.pendingDrawMask &= static_cast<uint8_t>(~bit);
     }
     return true;
 }
@@ -149,6 +151,8 @@ bool waitForAllDraws()
         if (!waitForFence(i))
             return false;
     }
+    for (uint32_t i = 0; i < kTextureSlots; ++i)
+        g_textures[i].pendingDrawMask = 0;
     g_drawBufferAcquired = false;
     return true;
 }
