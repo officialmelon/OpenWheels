@@ -1210,6 +1210,193 @@ def patch_draw_node(cocos: Path) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+
+def patch_motion_streak(cocos: Path) -> None:
+    """Route MotionStreak's custom GL triangle strip through the Xenos bridge."""
+    path = cocos / "cocos/2d/CCMotionStreak.cpp"
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '#include "renderer/CCGLProgramState.h"\n',
+        '#include "renderer/CCGLProgramState.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxCocosRendererBridge.h"\n'
+        '#include <vector>\n'
+        '#endif\n',
+        "Xenos MotionStreak bridge include",
+    )
+    source = wrap_xbox_function(
+        source,
+        "void MotionStreak::onDraw(const Mat4 &transform, uint32_t /*flags*/)\n{\n",
+        "void MotionStreak::draw(Renderer *renderer",
+        "    if (_nuPoints <= 1 || _texture == nullptr || _vertices == nullptr ||\n"
+        "        _colorPointer == nullptr || _texCoords == nullptr)\n"
+        "        return;\n"
+        "\n"
+        "    const uint32_t vertexCount = _nuPoints * 2u;\n"
+        "    if (vertexCount > 65536u)\n"
+        "    {\n"
+        "        CCLOGERROR(\"OpenWheels Xbox: MotionStreak has too many vertices: %u\", vertexCount);\n"
+        "        return;\n"
+        "    }\n"
+        "    const uint32_t indexCount = (vertexCount - 2u) * 3u;\n"
+        "    static std::vector<openwheels::xbox360::cocos::Vertex> converted;\n"
+        "    static std::vector<uint16_t> indices;\n"
+        "    converted.resize(vertexCount);\n"
+        "    indices.resize(indexCount);\n"
+        "\n"
+        "    for (uint32_t i = 0; i < vertexCount; ++i)\n"
+        "    {\n"
+        "        Vec3 position(_vertices[i].x, _vertices[i].y, 0.0f);\n"
+        "        transform.transformPoint(&position);\n"
+        "        auto& output = converted[i];\n"
+        "        output.x = position.x;\n"
+        "        output.y = position.y;\n"
+        "        output.z = position.z;\n"
+        "        const uint32_t opacity = _displayedOpacity;\n"
+        "        output.r = static_cast<uint8_t>((static_cast<uint32_t>(_colorPointer[i * 4u]) * opacity + 127u) / 255u);\n"
+        "        output.g = static_cast<uint8_t>((static_cast<uint32_t>(_colorPointer[i * 4u + 1u]) * opacity + 127u) / 255u);\n"
+        "        output.b = static_cast<uint8_t>((static_cast<uint32_t>(_colorPointer[i * 4u + 2u]) * opacity + 127u) / 255u);\n"
+        "        output.a = static_cast<uint8_t>((static_cast<uint32_t>(_colorPointer[i * 4u + 3u]) * opacity + 127u) / 255u);\n"
+        "        output.u = _texCoords[i].u;\n"
+        "        output.v = _texCoords[i].v;\n"
+        "    }\n"
+        "\n"
+        "    for (uint32_t triangle = 0; triangle < vertexCount - 2u; ++triangle)\n"
+        "    {\n"
+        "        const uint32_t offset = triangle * 3u;\n"
+        "        if ((triangle & 1u) == 0)\n"
+        "        {\n"
+        "            indices[offset] = static_cast<uint16_t>(triangle);\n"
+        "            indices[offset + 1u] = static_cast<uint16_t>(triangle + 1u);\n"
+        "        }\n"
+        "        else\n"
+        "        {\n"
+        "            indices[offset] = static_cast<uint16_t>(triangle + 1u);\n"
+        "            indices[offset + 1u] = static_cast<uint16_t>(triangle);\n"
+        "        }\n"
+        "        indices[offset + 2u] = static_cast<uint16_t>(triangle + 2u);\n"
+        "    }\n"
+        "\n"
+        "    const Mat4& projection = Director::getInstance()->getMatrix(\n"
+        "        MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);\n"
+        "    if (!openwheels::xbox360::cocos::drawTriangles(\n"
+        "            _texture->getName(), converted.data(), vertexCount,\n"
+        "            indices.data(), indexCount, projection.m, _blendFunc.src, _blendFunc.dst))\n"
+        "    {\n"
+        "        CCLOGERROR(\"OpenWheels Xbox: MotionStreak Xenos triangle submission failed\");\n"
+        "    }\n",
+        "Xenos MotionStreak triangle-strip submission",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
+
+def patch_progress_timer(cocos: Path) -> None:
+    """Route ProgressTimer's radial/bar custom GL draws through the Xenos bridge."""
+    path = cocos / "cocos/2d/CCProgressTimer.cpp"
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '#include "renderer/CCRenderer.h"\n',
+        '#include "renderer/CCRenderer.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include "platform/xbox360/XboxCocosRendererBridge.h"\n'
+        '#include <vector>\n'
+        '#endif\n',
+        "Xenos ProgressTimer bridge include",
+    )
+    source = wrap_xbox_function(
+        source,
+        "void ProgressTimer::onDraw(const Mat4 &transform, uint32_t /*flags*/)\n{\n",
+        "void ProgressTimer::draw(Renderer *renderer",
+        "    if (!_sprite || !_vertexData || _vertexDataCount < 3)\n"
+        "        return;\n"
+        "\n"
+        "    const uint32_t vertexCount = static_cast<uint32_t>(_vertexDataCount);\n"
+        "    if (vertexCount > 65536u)\n"
+        "        return;\n"
+        "    static std::vector<openwheels::xbox360::cocos::Vertex> converted;\n"
+        "    static std::vector<uint16_t> indices;\n"
+        "    converted.resize(vertexCount);\n"
+        "\n"
+        "    for (uint32_t i = 0; i < vertexCount; ++i)\n"
+        "    {\n"
+        "        const V2F_C4B_T2F& input = _vertexData[i];\n"
+        "        Vec3 position(input.vertices.x, input.vertices.y, 0.0f);\n"
+        "        transform.transformPoint(&position);\n"
+        "        auto& output = converted[i];\n"
+        "        output.x = position.x;\n"
+        "        output.y = position.y;\n"
+        "        output.z = position.z;\n"
+        "        const uint32_t opacity = _displayedOpacity;\n"
+        "        output.r = static_cast<uint8_t>((static_cast<uint32_t>(input.colors.r) * opacity + 127u) / 255u);\n"
+        "        output.g = static_cast<uint8_t>((static_cast<uint32_t>(input.colors.g) * opacity + 127u) / 255u);\n"
+        "        output.b = static_cast<uint8_t>((static_cast<uint32_t>(input.colors.b) * opacity + 127u) / 255u);\n"
+        "        output.a = static_cast<uint8_t>((static_cast<uint32_t>(input.colors.a) * opacity + 127u) / 255u);\n"
+        "        output.u = input.texCoords.u;\n"
+        "        output.v = input.texCoords.v;\n"
+        "    }\n"
+        "\n"
+        "    auto appendStrip = [&indices](uint32_t first, uint32_t count) {\n"
+        "        for (uint32_t i = 0; i + 2u < count; ++i)\n"
+        "        {\n"
+        "            const uint32_t offset = static_cast<uint32_t>(indices.size());\n"
+        "            indices.resize(offset + 3u);\n"
+        "            if ((i & 1u) == 0)\n"
+        "            {\n"
+        "                indices[offset] = static_cast<uint16_t>(first + i);\n"
+        "                indices[offset + 1u] = static_cast<uint16_t>(first + i + 1u);\n"
+        "            }\n"
+        "            else\n"
+        "            {\n"
+        "                indices[offset] = static_cast<uint16_t>(first + i + 1u);\n"
+        "                indices[offset + 1u] = static_cast<uint16_t>(first + i);\n"
+        "            }\n"
+        "            indices[offset + 2u] = static_cast<uint16_t>(first + i + 2u);\n"
+        "        }\n"
+        "    };\n"
+        "\n"
+        "    indices.clear();\n"
+        "    if (_type == Type::RADIAL)\n"
+        "    {\n"
+        "        for (uint32_t i = 1; i + 1u < vertexCount; ++i)\n"
+        "        {\n"
+        "            indices.push_back(0);\n"
+        "            indices.push_back(static_cast<uint16_t>(i));\n"
+        "            indices.push_back(static_cast<uint16_t>(i + 1u));\n"
+        "        }\n"
+        "    }\n"
+        "    else if (_type == Type::BAR)\n"
+        "    {\n"
+        "        if (_reverseDirection && vertexCount >= 8u)\n"
+        "        {\n"
+        "            appendStrip(0, 4);\n"
+        "            appendStrip(4, 4);\n"
+        "        }\n"
+        "        else\n"
+        "        {\n"
+        "            appendStrip(0, vertexCount);\n"
+        "        }\n"
+        "    }\n"
+        "    if (indices.empty())\n"
+        "        return;\n"
+        "\n"
+        "    const Mat4& projection = Director::getInstance()->getMatrix(\n"
+        "        MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);\n"
+        "    const BlendFunc& blend = _sprite->getBlendFunc();\n"
+        "    if (!openwheels::xbox360::cocos::drawTriangles(\n"
+        "            _sprite->getTexture()->getName(), converted.data(), vertexCount,\n"
+        "            indices.data(), static_cast<uint32_t>(indices.size()), projection.m,\n"
+        "            blend.src, blend.dst))\n"
+        "    {\n"
+        "        CCLOGERROR(\"OpenWheels Xbox: ProgressTimer Xenos triangle submission failed\");\n"
+        "    }\n",
+        "Xenos ProgressTimer triangle submission",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_font_freetype(cocos: Path) -> None:
     """Trace the TTF path used by Label::createWithTTF on the Xbox target."""
     path = cocos / "cocos/2d/CCFontFreeType.cpp"
@@ -2319,7 +2506,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v17"
+    marker = cocos / ".openwheels-xbox360-patched-v18"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2337,6 +2524,7 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v14",
         cocos / ".openwheels-xbox360-patched-v15",
         cocos / ".openwheels-xbox360-patched-v16",
+        cocos / ".openwheels-xbox360-patched-v17",
     )
     if marker.is_file():
         print("Cocos XSDK/Xenos patch v17 already applied")
@@ -2363,7 +2551,8 @@ def main() -> None:
     ui_layout = cocos / "cocos/ui/UILayout.cpp"
     network_downloader = cocos / "cocos/network/CCDownloader-curl.cpp"
     image = cocos / "cocos/platform/CCImage.cpp"
-    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout, network_downloader, image, cocos / "cocos/renderer/CCTextureAtlas.cpp", cocos / "cocos/renderer/CCTextureAtlas.h", cocos / "cocos/2d/CCLabel.cpp", cocos / "cocos/2d/CCDrawNode.cpp")
+    required = (renderer, texture, glview, director, audio, gl_program, configuration, camera, camera_brush, grabber, render_texture, clipping_rectangle, clipping_rectangle_header, ui_layout, network_downloader, image, cocos / "cocos/renderer/CCTextureAtlas.cpp", cocos / "cocos/renderer/CCTextureAtlas.h", cocos / "cocos/2d/CCLabel.cpp", cocos / "cocos/2d/CCDrawNode.cpp", cocos / "cocos/2d/CCMotionStreak.cpp",
+        cocos / "cocos/2d/CCProgressTimer.cpp")
     engine_required = (
         cocos / "cmake/Modules/CocosConfigDefine.cmake",
         cocos / "cmake/Modules/CocosConfigDepend.cmake",
@@ -2394,8 +2583,10 @@ def main() -> None:
     patch_font_freetype(cocos)
     patch_label_texture_atlas(cocos)
     patch_draw_node(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v17\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, direct Cocos Label and DrawNode triangle draws, fast CPU-shadowed mutable font-atlas uploads, glyph diagnostics, FreeType initialization diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    patch_motion_streak(cocos)
+    patch_progress_timer(cocos)
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v18\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, direct Cocos Label, DrawNode, MotionStreak and ProgressTimer triangle draws, fast CPU-shadowed mutable font-atlas uploads, glyph diagnostics, FreeType initialization diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
