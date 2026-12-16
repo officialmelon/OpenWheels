@@ -177,6 +177,19 @@ Label* PauseLayer::createLabel(MenuItemImage* button, std::string text, Color4B 
     Vec2 buttonPosition = button->getPosition();
     Label* label = Label::createWithTTF(text, "fonts/Arial Bold.ttf", 52.0f, Size::ZERO,
                                         TextHAlignment::LEFT, TextVAlignment::TOP);
+    if (!label)
+    {
+        cocos2d::log("PauseLayer: Arial Bold TTF unavailable for caption '%s'; trying Arial",
+                     text.c_str());
+        label = Label::createWithTTF(text, "fonts/Arial.ttf", 52.0f, Size::ZERO,
+                                     TextHAlignment::LEFT, TextVAlignment::TOP);
+    }
+    if (!label)
+    {
+        cocos2d::log("PauseLayer: unable to create caption '%s' with either Arial face",
+                     text.c_str());
+        return nullptr;
+    }
     label->setLineSpacing(-22.0f);
     label->setAdditionalKerning(1.5f);
     label->setAlignment(TextHAlignment::CENTER);
