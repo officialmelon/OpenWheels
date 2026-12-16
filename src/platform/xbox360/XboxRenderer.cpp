@@ -37,6 +37,8 @@ struct TextureRecord {
     TextureAddressMode addressV;
     XsdkTexture texture;
     XsdkSamplerState sampler;
+    // Draw-ring slots that still reference this texture.
+    uint8_t pendingDrawMask;
     // CPU copy is retained only for CPU-mutated atlases (not render targets).
     uint8_t* cpuShadow;
 };
@@ -113,8 +115,9 @@ RenderTargetState g_currentTarget = {};
 RenderTargetState g_parentTarget = {};
 bool g_renderTargetActive = false;
 
-bool waitForFence(uint32_t& fence)
+bool waitForFence(uint32_t slot)
 {
+    uint32_t& fence = g_drawFences[slot];
     if (fence == 0)
         return true;
     const NTSTATUS status = xsdk_gpu_wait(fence, kWaitTimeoutMilliseconds);
@@ -123,13 +126,27 @@ bool waitForFence(uint32_t& fence)
         return false;
     }
     fence = 0;
+    // The slot's commands have finished. Clear its use bit from each texture.
+    const uint8_t completedBit = static_cast<uint8_t>(1u << slot);
+    for (uint32_t i = 0; i < kTextureSlots; ++i)
+        g_textures[i].pendingDrawMask &= static_cast<uint8_t>(~completedBit);
+    return true;
+}
+
+bool waitForTexture(TextureRecord& record)
+{
+    const uint8_t pending = record.pendingDrawMask;
+    for (uint32_t i = 0; i < kDrawBufferCount; ++i) {
+        if ((pending & static_cast<uint8_t>(1u << i)) != 0 && !waitForFence(i))
+            return false;
+    }
     return true;
 }
 
 bool waitForAllDraws()
 {
     for (uint32_t i = 0; i < kDrawBufferCount; ++i) {
-        if (!waitForFence(g_drawFences[i]))
+        if (!waitForFence(i))
             return false;
     }
     g_drawBufferAcquired = false;
@@ -139,7 +156,7 @@ bool waitForAllDraws()
 bool acquireDrawBuffer()
 {
     const uint32_t next = (g_currentDrawBuffer + 1) % kDrawBufferCount;
-    if (!waitForFence(g_drawFences[next]))
+    if (!waitForFence(next))
         return false;
     g_currentDrawBuffer = next;
     g_drawBufferAcquired = true;
@@ -521,7 +538,7 @@ bool setTextureFiltering(TextureId texture, bool linear)
     if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots)
         return false;
     TextureRecord& record = g_textures[texture - 1];
-    if (!record.used || !waitForAllDraws())
+    if (!record.used || !waitForTexture(record))
         return false;
 
     record.minLinear = linear;
@@ -540,7 +557,7 @@ bool setTextureParameters(
     if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots)
         return false;
     TextureRecord& record = g_textures[texture - 1];
-    if (!record.used || !waitForAllDraws())
+    if (!record.used || !waitForTexture(record))
         return false;
 
     record.minLinear = minLinear;
@@ -626,7 +643,7 @@ void destroyTexture(TextureId texture)
 {
     if (texture == kInvalidTexture || texture > kTextureSlots) return;
     TextureRecord& record = g_textures[texture - 1];
-    if (!record.used || !waitForAllDraws()) return;
+    if (!record.used || !waitForTexture(record)) return;
     xsdk_texture_free(&record.texture);
     delete[] record.cpuShadow;
     std::memset(&record, 0, sizeof(record));
@@ -661,7 +678,7 @@ bool updateTextureRGBA(
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used || offsetX > record.texture.width || offsetY > record.texture.height ||
         width > record.texture.width - offsetX || height > record.texture.height - offsetY ||
-        rowBytes < width * 4u || !waitForAllDraws()) {
+        rowBytes < width * 4u || !waitForTexture(record)) {
         return false;
     }
 
@@ -787,6 +804,7 @@ bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, ui
     xsdk_gpu_set_blend(&g_alphaBlend);
     xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), byteCount);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, vertexCount);
+    record.pendingDrawMask |= static_cast<uint8_t>(1u << g_currentDrawBuffer);
     retireDrawBuffer();
     return true;
 }
@@ -830,6 +848,7 @@ bool drawIndexedTexturedTriangles(
     xsdk_gpu_set_blend(&g_alphaBlend);
     xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), vertexBytes);
     xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, indexAddress, indexCount, false);
+    record.pendingDrawMask |= static_cast<uint8_t>(1u << g_currentDrawBuffer);
 
     retireDrawBuffer();
     return true;
