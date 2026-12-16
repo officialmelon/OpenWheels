@@ -13,12 +13,12 @@ OptionsMenuItem* OptionsMenuItem::create(std::string text, int tag, const std::f
     OptionsMenuItem* item = new (std::nothrow) OptionsMenuItem();
     if (!item)
     {
-        CCLOGERROR("OptionsMenuItem: allocation failed for '%s'", text.c_str());
+        cocos2d::log("OptionsMenuItem: allocation failed for '%s'", text.c_str());
         return nullptr;
     }
     if (!item->init(text, tag, callback, appearance))
     {
-        CCLOGERROR("OptionsMenuItem: initialization failed for '%s'", text.c_str());
+        cocos2d::log("OptionsMenuItem: initialization failed for '%s'", text.c_str());
         delete item;
         return nullptr;
     }
@@ -37,7 +37,7 @@ bool OptionsMenuItem::init(std::string text, int tag, const std::function<void(R
     _textLabel = Label::createWithTTF(text, "fonts/ClarendonLTStd-Bold.ttf", 100.0f);
     if (!_textLabel)
     {
-        CCLOGERROR("OptionsMenuItem: TTF label creation failed for '%s' (fonts/ClarendonLTStd-Bold.ttf)",
+        cocos2d::log("OptionsMenuItem: TTF label creation failed for '%s' (fonts/ClarendonLTStd-Bold.ttf)",
                    text.c_str());
         return false;
     }
@@ -67,7 +67,7 @@ bool OptionsMenuItem::init(std::string text, int tag, const std::function<void(R
     _background = DrawNode::create(2.0f);
     if (!_container || !_background)
     {
-        CCLOGERROR("OptionsMenuItem: failed to create row nodes for '%s'", text.c_str());
+        cocos2d::log("OptionsMenuItem: failed to create row nodes for '%s'", text.c_str());
         return false;
     }
     _background->drawSolidRect(Vec2(0.0f, 0.0f), Vec2(size.width, size.height), backgroundColor);
