@@ -1338,7 +1338,7 @@ def patch_progress_timer(cocos: Path) -> None:
         "        output.v = input.texCoords.v;\n"
         "    }\n"
         "\n"
-        "    auto appendStrip = [&indices](uint32_t first, uint32_t count) {\n"
+        "    auto appendStrip = [](uint32_t first, uint32_t count) {\n"
         "        for (uint32_t i = 0; i + 2u < count; ++i)\n"
         "        {\n"
         "            const uint32_t offset = static_cast<uint32_t>(indices.size());\n"
@@ -2527,7 +2527,7 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v17",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v17 already applied")
+        print("Cocos XSDK/Xenos patch v18 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
