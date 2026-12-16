@@ -82,22 +82,32 @@ void OptionsMenu::addContent()
         OptionsMenuItem::create("advanced options", OptionActionAdvancedOptions,
                                 CC_CALLBACK_1(OptionsMenu::menuItemPressed, this), OptionsMenuItemAppearanceBlue);
 
-    if (!adsRemoved)
+    // Do not use Menu::create(varargs...) here: a failed TTF row returns
+    // nullptr, which terminates Cocos' varargs list and silently drops every
+    // row after it. Add each successfully-created option independently.
+    _menu = Menu::create();
+    if (!_menu)
     {
-        _menu = Menu::create(_particlesItem, _graphicsItem, _soundItem, _introMusicItem, removeAdsItem,
-                             restorePurchasesItem, advancedOptionsItem, nullptr);
+        cocos2d::log("OptionsMenu: failed to create menu container");
+        return;
     }
-    else
-    {
-        _menu = Menu::create(_particlesItem, _graphicsItem, _soundItem, _introMusicItem, restorePurchasesItem,
-                             advancedOptionsItem, nullptr);
-    }
+    if (_particlesItem) _menu->addChild(_particlesItem);
+    if (_graphicsItem) _menu->addChild(_graphicsItem);
+    if (_soundItem) _menu->addChild(_soundItem);
+    if (_introMusicItem) _menu->addChild(_introMusicItem);
+    if (removeAdsItem) _menu->addChild(removeAdsItem);
+    if (restorePurchasesItem) _menu->addChild(restorePurchasesItem);
+    if (advancedOptionsItem) _menu->addChild(advancedOptionsItem);
+
     _menu->alignItemsVerticallyWithPadding(_menuItemPadding);
     _menu->setPosition(Vec2(visibleSize.width * 0.5f, visibleSize.height * 0.5f + 37.5f));
 
     // "advanced options" sits a little further down than the other rows.
-    const Vec2& position = advancedOptionsItem->getPosition();
-    advancedOptionsItem->setPosition(Vec2(position.x, position.y + -75.0f));
+    if (advancedOptionsItem)
+    {
+        const Vec2 position = advancedOptionsItem->getPosition();
+        advancedOptionsItem->setPosition(Vec2(position.x, position.y - 75.0f));
+    }
 
     addChild(_menu, 100);
 }
