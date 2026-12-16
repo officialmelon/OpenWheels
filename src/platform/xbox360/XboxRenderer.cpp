@@ -790,6 +790,19 @@ bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, ui
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used) return false;
 
+    static uint32_t atlasBatchTraceCount = 0;
+    static uint32_t solidBatchTraceCount = 0;
+    if (record.cpuShadow != nullptr && atlasBatchTraceCount++ < 48) {
+        xsdk_log_write("OpenWheels: TTF atlas draw submitted texture=%u vertices=%u indexed=0 firstRGBA=%u,%u,%u,%u uv=%.3f,%.3f",
+                       static_cast<unsigned>(texture), static_cast<unsigned>(vertexCount),
+                       static_cast<unsigned>(vertices[0].r), static_cast<unsigned>(vertices[0].g),
+                       static_cast<unsigned>(vertices[0].b), static_cast<unsigned>(vertices[0].a),
+                       vertices[0].u, vertices[0].v);
+    } else if (texture == g_solidWhiteTexture && solidBatchTraceCount++ < 48) {
+        xsdk_log_write("OpenWheels: solid white-fallback draw submitted vertices=%u indexed=0",
+                       static_cast<unsigned>(vertexCount));
+    }
+
     if (!acquireDrawBuffer()) return false;
     const uint32_t byteCount = vertexCount * sizeof(TexturedVertex);
     if (!uploadVertices(vertices, byteCount)) {
@@ -826,6 +839,20 @@ bool drawIndexedTexturedTriangles(
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used)
         return false;
+
+    static uint32_t atlasIndexedTraceCount = 0;
+    static uint32_t solidIndexedTraceCount = 0;
+    if (record.cpuShadow != nullptr && atlasIndexedTraceCount++ < 48) {
+        xsdk_log_write("OpenWheels: TTF atlas draw submitted texture=%u vertices=%u indices=%u indexed=1 firstRGBA=%u,%u,%u,%u uv=%.3f,%.3f",
+                       static_cast<unsigned>(texture), static_cast<unsigned>(vertexCount),
+                       static_cast<unsigned>(indexCount),
+                       static_cast<unsigned>(vertices[0].r), static_cast<unsigned>(vertices[0].g),
+                       static_cast<unsigned>(vertices[0].b), static_cast<unsigned>(vertices[0].a),
+                       vertices[0].u, vertices[0].v);
+    } else if (texture == g_solidWhiteTexture && solidIndexedTraceCount++ < 48) {
+        xsdk_log_write("OpenWheels: solid white-fallback draw submitted vertices=%u indices=%u indexed=1",
+                       static_cast<unsigned>(vertexCount), static_cast<unsigned>(indexCount));
+    }
 
     for (uint32_t i = 0; i < indexCount; ++i) {
         if (indices[i] >= vertexCount)
