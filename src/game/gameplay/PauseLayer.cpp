@@ -122,21 +122,21 @@ void PauseLayer::addMenu()
 
     Color4B blue(61, 134, 201, 255);
     Color4B pink(254, 110, 134, 255);
-    createLabel(resumeBtn, "RESUME", pink)->Node::visit();
-    createLabel(exitBtn, "QUIT", pink)->Node::visit();
-    createLabel(resetBtn, "RESET\nLEVEL", blue)->Node::visit();
+    if (Label* label = createLabel(resumeBtn, "RESUME", pink)) label->Node::visit();
+    if (Label* label = createLabel(exitBtn, "QUIT", pink)) label->Node::visit();
+    if (Label* label = createLabel(resetBtn, "RESET\nLEVEL", blue)) label->Node::visit();
     Label* characterLabel = createLabel(characterBtn, "CHANGE\nCHARACTER", blue);
-    characterLabel->Node::visit();
-    if (forcedChar)
+    if (characterLabel)
     {
-        characterLabel->setOpacity(0x7d);
+        characterLabel->Node::visit();
+        if (forcedChar) characterLabel->setOpacity(0x7d);
     }
-    createLabel(replayBtn, "VIEW\nREPLAY", blue)->Node::visit();
+    if (Label* label = createLabel(replayBtn, "VIEW\nREPLAY", blue)) label->Node::visit();
     if (adsBtn)
     {
-        createLabel(adsBtn, "REMOVE\nADS", pink)->Node::visit();
+        if (Label* label = createLabel(adsBtn, "REMOVE\nADS", pink)) label->Node::visit();
     }
-    createLabel(optionsBtn, "OPTIONS", pink)->Node::visit();
+    if (Label* label = createLabel(optionsBtn, "OPTIONS", pink)) label->Node::visit();
     if (touchBtn)
     {
         _touchLabel = createLabel(touchBtn, "HIDE\nTOUCH UI", blue);
