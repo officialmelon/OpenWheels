@@ -42,13 +42,17 @@ inline openwheels::xbox360::renderer::SolidVertex xboxTerrainSolidVertex(
     const Color4B& color,
     float opacity)
 {
+    // The original Cocos position/length/texture/color shader premultiplies
+    // vertex RGB by vertex alpha and node opacity before ALPHA_PREMULTIPLIED
+    // blending. Keep this solid Xenos path bit-for-bit consistent.
+    const float alphaOpacity = static_cast<float>(color.a) / 255.0f * opacity;
     return {
         position.x,
         position.y,
-        static_cast<float>(color.r) / 255.0f * opacity,
-        static_cast<float>(color.g) / 255.0f * opacity,
-        static_cast<float>(color.b) / 255.0f * opacity,
-        static_cast<float>(color.a) / 255.0f * opacity
+        static_cast<float>(color.r) / 255.0f * alphaOpacity,
+        static_cast<float>(color.g) / 255.0f * alphaOpacity,
+        static_cast<float>(color.b) / 255.0f * alphaOpacity,
+        alphaOpacity
     };
 }
 
