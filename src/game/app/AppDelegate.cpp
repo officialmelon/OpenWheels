@@ -24,6 +24,35 @@
 
 USING_NS_CC;
 
+#if defined(OW_PLATFORM_XBOX360)
+namespace
+{
+// Menu headers and option rows use the same TTF face at 120 and 100 points.
+// Seed their printable glyphs before the first scene is rendered so opening
+// Options does not synchronously rasterize glyphs and upload atlas rows.
+void prewarmXboxMenuFontAtlas()
+{
+    static const char kMenuGlyphs[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+        "0123456789 .,!?;:'\\\"-_/()[]{}+*=<>%&@";
+    static const float kFontSizes[] = {100.0f, 120.0f};
+    for (float fontSize : kFontSizes)
+    {
+        Label* warmup = Label::createWithTTF(
+            kMenuGlyphs, "fonts/ClarendonLTStd-Bold.ttf", fontSize);
+        if (!warmup)
+        {
+            CCLOG("OpenWheels Xbox: menu font atlas prewarm failed at %.0f pt", fontSize);
+        }
+        else
+        {
+            CCLOG("OpenWheels Xbox: menu font atlas prewarmed at %.0f pt", fontSize);
+        }
+    }
+}
+} // namespace
+#endif
+
 // @0057ce04
 AppDelegate::AppDelegate()
 {
@@ -144,6 +173,9 @@ bool AppDelegate::applicationDidFinishLaunching()
     qol::setAssetTier(resolutionDirectory);  // QOL (PC addition): generated/<tier>/ sheets
     restored::addSearchPaths(resolutionDirectory);  // RESTORED (PC addition): browser characters
     director->setContentScaleFactor(resolutionHeight / designResolutionSize.height);
+#if defined(OW_PLATFORM_XBOX360)
+    prewarmXboxMenuFontAtlas();
+#endif
 
     Settings::getInstance()->getIAPController()->init();
     // PC: sdkbox stub (no store rating prompt).
