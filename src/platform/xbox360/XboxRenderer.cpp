@@ -39,6 +39,8 @@ struct TextureRecord {
     XsdkSamplerState sampler;
     // Draw-ring slots that still reference this texture.
     uint8_t pendingDrawMask;
+    // Resolve of this render target is queued; wait only before CPU reuse/free.
+    uint32_t pendingResolveFence;
     // CPU copy is retained only for CPU-mutated atlases (not render targets).
     uint8_t* cpuShadow;
 };
@@ -131,6 +133,19 @@ bool waitForFence(uint32_t slot)
 
 bool waitForTexture(TextureRecord& record)
 {
+    // A render-target resolve reads/writes the texture after its preceding
+    // draw-buffer fence. Keep normal transitions asynchronous, but wait before
+    // CPU upload/free so the allocation cannot be reused while resolve runs.
+    if (record.pendingResolveFence != 0) {
+        const NTSTATUS status = xsdk_gpu_wait(record.pendingResolveFence, kWaitTimeoutMilliseconds);
+        if (!NT_SUCCESS(status)) {
+            xsdk_log_write("OpenWheels: render-target resolve fence wait failed: 0x%08X",
+                           static_cast<unsigned>(status));
+            return false;
+        }
+        record.pendingResolveFence = 0;
+    }
+
     // Wait only on fences for buffers that sampled this texture. A fence may
     // already have been retired by the ring allocator, so clear the bit after
     // waitForFence either way.
@@ -151,8 +166,19 @@ bool waitForAllDraws()
         if (!waitForFence(i))
             return false;
     }
-    for (uint32_t i = 0; i < kTextureSlots; ++i)
-        g_textures[i].pendingDrawMask = 0;
+    for (uint32_t i = 0; i < kTextureSlots; ++i) {
+        TextureRecord& record = g_textures[i];
+        if (record.pendingResolveFence != 0) {
+            const NTSTATUS status = xsdk_gpu_wait(record.pendingResolveFence, kWaitTimeoutMilliseconds);
+            if (!NT_SUCCESS(status)) {
+                xsdk_log_write("OpenWheels: render-target resolve fence wait failed during teardown: 0x%08X",
+                               static_cast<unsigned>(status));
+                return false;
+            }
+            record.pendingResolveFence = 0;
+        }
+        record.pendingDrawMask = 0;
+    }
     g_drawBufferAcquired = false;
     return true;
 }
@@ -550,6 +576,10 @@ bool endRenderTarget(TextureId texture)
     g_currentTarget = parent;
     xsdk_gpu_set_viewport(parent.viewportX, parent.viewportY, parent.viewportWidth, parent.viewportHeight, 0.0f, 1.0f);
     xsdk_gpu_set_scissor(parent.scissorX, parent.scissorY, parent.scissorWidth, parent.scissorHeight);
+    // Fence is queued after the resolve, without waiting on the CPU. The
+    // texture remains usable for subsequent GPU draws, but CPU update/free
+    // paths must wait for this particular resolve before reusing its memory.
+    record.pendingResolveFence = xsdk_gpu_fence();
     return true;
 }
 
