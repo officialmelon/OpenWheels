@@ -350,11 +350,27 @@ void visit(Node* node, Rect clip, Node* modal, Node* scroller, Rect view, Scan& 
         if (rectClip->isClippingEnabled()) clip = intersect(clip, toWorld(node, rectClip->getClippingRegion()));
     }
 
-    // Children in draw order.
-    std::vector<Node*> children(node->getChildren().begin(), node->getChildren().end());
-    std::stable_sort(children.begin(), children.end(),
-                     [](Node* a, Node* b) { return a->getLocalZOrder() < b->getLocalZOrder(); });
-    for (Node* child : children) visit(child, clip, modal, scroller, view, scan, budget);
+    // Cocos normally keeps this vector sorted by local Z before drawing.
+    // Reuse it directly in the common case: copying and stable-sorting every
+    // node's children on each 5 Hz controller scan caused avoidable allocator
+    // churn in large gameplay scenes. A newly-mutated child list is sorted
+    // locally only when necessary, preserving the old draw-order behavior.
+    const auto& nodeChildren = node->getChildren();
+    const auto zOrderLess = [](Node* a, Node* b) {
+        return a->getLocalZOrder() < b->getLocalZOrder();
+    };
+    if (std::is_sorted(nodeChildren.begin(), nodeChildren.end(), zOrderLess))
+    {
+        for (Node* child : nodeChildren)
+            visit(child, clip, modal, scroller, view, scan, budget);
+    }
+    else
+    {
+        std::vector<Node*> children(nodeChildren.begin(), nodeChildren.end());
+        std::stable_sort(children.begin(), children.end(), zOrderLess);
+        for (Node* child : children)
+            visit(child, clip, modal, scroller, view, scan, budget);
+    }
 }
 
 bool inside(Node* node, Node* root)
