@@ -310,7 +310,8 @@ def patch_texture2d(path: Path) -> None:
         "    // 8-bit source channels instead of quantizing them to four bits.\n"
         "    if (image != nullptr && format == PixelFormat::RGBA4444 &&\n"
         "        (image->getRenderFormat() == PixelFormat::RGBA8888 ||\n"
-        "         image->getRenderFormat() == PixelFormat::BGRA8888)) {\n"
+        "         image->getRenderFormat() == PixelFormat::BGRA8888 ||\n"
+        "         image->getRenderFormat() == PixelFormat::RGB888)) {\n"
         "        xsdk_log_write(\"OpenWheels Xbox: preserving 8-bit alpha texture source format=%d instead of RGBA4444\",\n"
         "            static_cast<int>(image->getRenderFormat()));\n"
         "        format = image->getRenderFormat();\n"
@@ -2499,6 +2500,40 @@ def patch_image(cocos: Path) -> None:
         "    _numberOfMipmaps = CC_SWAP_INT32_LITTLE_TO_HOST(header->numberOfMipmaps);\n",
         "Xbox PVRv3 mip count endian conversion",
     )
+    # On a device without PVRTC/ETC hardware, Cocos decodes these PVRv3
+    # formats into RGB(A) pixels but leaves _renderFormat describing the
+    # compressed source. The Xbox uploader then rejects the decompressed bytes
+    # as a compressed format. Publish the actual decoded pixel layout instead.
+    source = replace_once(
+        source,
+        "    if (_unpack)\\n"
+        "    {\\n"
+        "        _data = _mipmaps[0].address;\\n"
+        "        _dataLen = _mipmaps[0].len;\\n"
+        "    }\\n",
+        "    if (_unpack)\\n"
+        "    {\\n"
+        "        _data = _mipmaps[0].address;\\n"
+        "        _dataLen = _mipmaps[0].len;\\n"
+        "#if defined(OW_XBOX360)\\n"
+        "        switch (pixelFormat)\\n"
+        "        {\\n"
+        "        case PVR3TexturePixelFormat::PVRTC2BPP_RGB:\\n"
+        "        case PVR3TexturePixelFormat::PVRTC2BPP_RGBA:\\n"
+        "        case PVR3TexturePixelFormat::PVRTC4BPP_RGB:\\n"
+        "        case PVR3TexturePixelFormat::PVRTC4BPP_RGBA:\\n"
+        "            _renderFormat = Texture2D::PixelFormat::RGBA8888;\\n"
+        "            break;\\n"
+        "        case PVR3TexturePixelFormat::ETC1:\\n"
+        "            _renderFormat = Texture2D::PixelFormat::RGB888;\\n"
+        "            break;\\n"
+        "        default:\\n"
+        "            break;\\n"
+        "        }\\n"
+        "#endif\\n"
+        "    }\\n",
+        "Xbox PVRv3 decompressed pixel-format correction",
+    )
     path.write_text(source, encoding="utf-8")
 
 def main() -> None:
@@ -2506,7 +2541,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v18"
+    marker = cocos / ".openwheels-xbox360-patched-v19"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2525,9 +2560,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v15",
         cocos / ".openwheels-xbox360-patched-v16",
         cocos / ".openwheels-xbox360-patched-v17",
+        cocos / ".openwheels-xbox360-patched-v18",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v18 already applied")
+        print("Cocos XSDK/Xenos patch v19 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2586,7 +2622,7 @@ def main() -> None:
     patch_motion_streak(cocos)
     patch_progress_timer(cocos)
     marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v18\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, direct Cocos Label, DrawNode, MotionStreak and ProgressTimer triangle draws, fast CPU-shadowed mutable font-atlas uploads, glyph diagnostics, FreeType initialization diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    print("Applied XSDK/Xenos renderer, direct Cocos Label, DrawNode, MotionStreak and ProgressTimer triangle draws, fast CPU-shadowed mutable font-atlas uploads, glyph diagnostics, FreeType initialization diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, PVRTC/ETC PVRv3 decoded-format correction, big-endian PNG and PVRv3, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
