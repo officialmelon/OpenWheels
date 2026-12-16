@@ -62,7 +62,13 @@ void SecondaryMenu::addHeader()
     _headerLabel = Label::createWithTTF(_title, "fonts/ClarendonLTStd-Bold.ttf", (float)_headerFontSize);
     if (!_headerLabel)
     {
-        cocos2d::log("SecondaryMenu: failed to create TTF header '%s'", _title.c_str());
+        cocos2d::log("SecondaryMenu: bold TTF unavailable for '%s'; trying regular Clarendon",
+                     _title.c_str());
+        _headerLabel = Label::createWithTTF(_title, "fonts/ClarendonLTStd.ttf", (float)_headerFontSize);
+    }
+    if (!_headerLabel)
+    {
+        cocos2d::log("SecondaryMenu: both Clarendon TTF faces failed for '%s'", _title.c_str());
         return;
     }
     _headerLabel->setAlignment(TextHAlignment::CENTER);
