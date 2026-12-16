@@ -36,6 +36,8 @@ struct TextureRecord {
     TextureAddressMode addressV;
     XsdkTexture texture;
     XsdkSamplerState sampler;
+    // CPU copy is retained only for CPU-mutated atlases (not render targets).
+    uint8_t* cpuShadow;
 };
 
 uint32_t xenosAddressMode(TextureAddressMode mode)
@@ -170,6 +172,7 @@ void freeResources()
     for (uint32_t i = 0; i < kTextureSlots; ++i) {
         if (g_textures[i].used) {
             xsdk_texture_free(&g_textures[i].texture);
+            delete[] g_textures[i].cpuShadow;
             std::memset(&g_textures[i], 0, sizeof(g_textures[i]));
         }
     }
@@ -547,7 +550,8 @@ bool setTextureParameters(
     return true;
 }
 
-TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes)
+TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes,
+                            bool retainCpuCopy)
 {
     if (!g_initialized || !rgba || width == 0 || height == 0 ||
         width > XSDK_TEXTURE_MAX_SIZE || height > XSDK_TEXTURE_MAX_SIZE ||
@@ -591,6 +595,23 @@ TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba
     xsdk_texture_upload(&record.texture, 0, rgba, rowBytes);
     xsdk_gpu_invalidate(record.texture.address, record.texture.size_bytes);
 
+    if (retainCpuCopy) {
+        const uint64_t shadowBytes = static_cast<uint64_t>(width) * 4u * height;
+        if (shadowBytes <= std::numeric_limits<size_t>::max()) {
+            record.cpuShadow = new (std::nothrow) uint8_t[static_cast<size_t>(shadowBytes)];
+            if (record.cpuShadow != nullptr) {
+                const uint32_t fullRowBytes = width * 4u;
+                for (uint32_t row = 0; row < height; ++row) {
+                    std::memcpy(record.cpuShadow + static_cast<size_t>(row) * fullRowBytes,
+                                rgba + static_cast<size_t>(row) * rowBytes, fullRowBytes);
+                }
+            } else {
+                xsdk_log_write("OpenWheels: CPU shadow allocation failed for mutable texture %ux%u; using GPU readback fallback",
+                               static_cast<unsigned>(width), static_cast<unsigned>(height));
+            }
+        }
+    }
+
     record.minLinear = true;
     record.magLinear = true;
     record.addressU = kTextureAddressClamp;
@@ -606,6 +627,7 @@ void destroyTexture(TextureId texture)
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used || !waitForAllDraws()) return;
     xsdk_texture_free(&record.texture);
+    delete[] record.cpuShadow;
     std::memset(&record, 0, sizeof(record));
 }
 
@@ -643,6 +665,24 @@ bool updateTextureRGBA(
     }
 
     const uint32_t fullRowBytes = record.texture.width * 4u;
+    if (record.cpuShadow != nullptr) {
+        // FontAtlas updates normally touch a few glyph rows. XSDK can upload
+        // only those rows; retaining their CPU source avoids a slow GPU
+        // readback of the entire 1024x1024 atlas on every label update.
+        for (uint32_t row = 0; row < height; ++row) {
+            uint8_t* destination = record.cpuShadow
+                + static_cast<size_t>(offsetY + row) * fullRowBytes + offsetX * 4u;
+            const uint8_t* source = rgba + static_cast<size_t>(row) * rowBytes;
+            std::memcpy(destination, source, width * 4u);
+        }
+        xsdk_texture_upload_rows(
+            &record.texture, 0, offsetY, height,
+            record.cpuShadow + static_cast<size_t>(offsetY) * fullRowBytes,
+            fullRowBytes);
+        xsdk_gpu_invalidate(record.texture.address, record.texture.size_bytes);
+        return true;
+    }
+
     std::vector<uint8_t> fullImage(
         static_cast<size_t>(fullRowBytes) * record.texture.height);
     xsdk_texture_download_rows(
