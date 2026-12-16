@@ -1227,7 +1227,7 @@ def patch_motion_streak(cocos: Path) -> None:
     )
     source = wrap_xbox_function(
         source,
-        "void MotionStreak::onDraw(const Mat4 &transform, uint32_t /*flags*/)\n{\n",
+        "void MotionStreak::onDraw(const Mat4 &transform, uint32_t /*flags*/)\n{  \n",
         "void MotionStreak::draw(Renderer *renderer",
         "    if (_nuPoints <= 1 || _texture == nullptr || _vertices == nullptr ||\n"
         "        _colorPointer == nullptr || _texCoords == nullptr)\n"
