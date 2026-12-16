@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.9
 
 ### Fixed
 - **Browser replays with the crawling controls swapped** (#56): a replay from the site pressed the
