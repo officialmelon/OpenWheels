@@ -397,6 +397,7 @@ bool setPresentationTarget(uint32_t width, uint32_t height)
     xsdk_gpu_set_viewport(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f);
     xsdk_gpu_set_scissor(0, 0, width, height);
     return true;
+}
 
 bool registerRenderTarget(TextureId texture)
 {
