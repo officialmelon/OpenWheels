@@ -360,6 +360,20 @@ void setMvp(const float matrix[16])
         std::memcpy(g_mvp, matrix, sizeof(g_mvp));
 }
 
+void setViewport(float x, float y, float width, float height)
+{
+    if (!g_initialized || !g_currentTarget.valid || width <= 0.0f || height <= 0.0f)
+        return;
+
+    // Keep the viewport with the active target so endRenderTarget() can restore
+    // the presentation target's viewport after an offscreen pass.
+    g_currentTarget.viewportX = x;
+    g_currentTarget.viewportY = y;
+    g_currentTarget.viewportWidth = width;
+    g_currentTarget.viewportHeight = height;
+    xsdk_gpu_set_viewport(x, y, width, height, 0.0f, 1.0f);
+}
+
 void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
 {
     if (!g_initialized) return;
