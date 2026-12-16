@@ -2339,7 +2339,7 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v16",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v16 already applied")
+        print("Cocos XSDK/Xenos patch v17 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
