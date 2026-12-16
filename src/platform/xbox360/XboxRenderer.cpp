@@ -373,51 +373,30 @@ void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
 bool setPresentationTarget(uint32_t width, uint32_t height)
 {
     if (!g_initialized || width == 0 || height == 0 || g_renderTargetActive || !waitForAllDraws()) return false;
-    // The title renders at 1280x720. Two-sample Xenos MSAA fits the
-    // colour-only eDRAM budget at that size and smooths the polygon edges
-    // used by curved level outlines and menu artwork. Fall back safely for
-    // larger display modes that exceed the hardware tile budget.
-    const uint32_t msaaTiles = xsdk_gpu_target_sample_tiles(width, height, 2);
-    uint32_t presentationSamples = 1;
-    if (msaaTiles != 0 && msaaTiles <= XSDK_EDRAM_TILES) {
-        presentationSamples = 2;
-        xsdk_gpu_set_target_samples(width, height, presentationSamples);
-        static bool loggedMsaa = false;
-        if (!loggedMsaa) {
-            xsdk_log_write("OpenWheels: presentation uses 2x MSAA (%u eDRAM tiles)",
-                           static_cast<unsigned>(msaaTiles));
-            loggedMsaa = true;
-        }
-    } else {
-        xsdk_gpu_set_target(width, height);
-        static bool loggedFallback = false;
-        if (!loggedFallback) {
-            xsdk_log_write("OpenWheels: presentation uses 1x sampling (%u eDRAM tiles required)",
-                           static_cast<unsigned>(msaaTiles));
-            loggedFallback = true;
-        }
+
+    // Keep the presentation target at 1x until the Xenos EDRAM layout accounts
+    // for BOTH depth and colour surfaces, plus any concurrently allocated
+    // offscreen RenderTexture. Checking only one sample surface against the
+    // total EDRAM budget is insufficient: color_info() places the colour
+    // surface after depth and asserts that the combined ranges fit.
+    const uint32_t targetTiles = xsdk_gpu_target_tiles(width, height);
+    if (targetTiles == 0 || targetTiles > XSDK_EDRAM_TILES / 2u) {
+        xsdk_log_write("OpenWheels: presentation target %ux%u requires %u tiles per surface; depth+colour exceed %u EDRAM tiles",
+                       static_cast<unsigned>(width), static_cast<unsigned>(height),
+                       static_cast<unsigned>(targetTiles), static_cast<unsigned>(XSDK_EDRAM_TILES));
+        return false;
     }
+
+    xsdk_gpu_set_target(width, height);
     std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
     g_currentTarget.valid = true; g_currentTarget.presentation = true;
     g_currentTarget.width = width; g_currentTarget.height = height;
-    g_currentTarget.samples = presentationSamples;
+    g_currentTarget.samples = 1;
     g_currentTarget.viewportWidth = static_cast<float>(width); g_currentTarget.viewportHeight = static_cast<float>(height);
     g_currentTarget.scissorWidth = width; g_currentTarget.scissorHeight = height;
     xsdk_gpu_set_viewport(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f);
     xsdk_gpu_set_scissor(0, 0, width, height);
     return true;
-}
-
-void setViewport(float x, float y, float width, float height)
-{
-    if (!g_initialized || !g_currentTarget.valid || width <= 0.0f || height <= 0.0f) return;
-    // Cocos supplies GL-style bottom-left viewport coordinates. Xenos uses
-    // a top-left window origin and the SDK applies the negative Y scale.
-    const float targetY = static_cast<float>(g_currentTarget.height) - y - height;
-    g_currentTarget.viewportX = x; g_currentTarget.viewportY = targetY;
-    g_currentTarget.viewportWidth = width; g_currentTarget.viewportHeight = height;
-    xsdk_gpu_set_viewport(x, targetY, width, height, 0.0f, 1.0f);
-}
 
 bool registerRenderTarget(TextureId texture)
 {
@@ -509,10 +488,9 @@ bool endRenderTarget(TextureId texture)
     g_renderTargetActive = false;
     std::memset(&g_parentTarget, 0, sizeof(g_parentTarget));
     if (!parent.valid || !parent.presentation) { std::memset(&g_currentTarget, 0, sizeof(g_currentTarget)); return false; }
-    if (parent.samples > 1)
-        xsdk_gpu_set_target_samples(parent.width, parent.height, parent.samples);
-    else
-        xsdk_gpu_set_target(parent.width, parent.height);
+    // Presentation targets currently remain 1x; restore with the matching
+    // depth+colour EDRAM layout after every offscreen pass.
+    xsdk_gpu_set_target(parent.width, parent.height);
     g_currentTarget = parent;
     xsdk_gpu_set_viewport(parent.viewportX, parent.viewportY, parent.viewportWidth, parent.viewportHeight, 0.0f, 1.0f);
     xsdk_gpu_set_scissor(parent.scissorX, parent.scissorY, parent.scissorWidth, parent.scissorHeight);
