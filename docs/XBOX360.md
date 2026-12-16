@@ -178,6 +178,25 @@ package layouts are supported. Do not copy the XEX to the console without
 both tables. When the runtime cannot locate them, every sound ID becomes
 unavailable and extracted long-form UI text is empty.
 
+Detailed browser-level artwork is a separate, user-supplied asset set. The
+online NPC renderer looks for `assets/generated/flash/index.tsv` and matching
+PNG files; when they are absent, it deliberately draws simple geometric
+stand-ins. To include the detailed NPC skins and browser item art, also pass
+the decrypted game SWF and an FFDec installation:
+
+```sh
+python3 tools/prepare_xbox_assets.py \
+  --source /path/to/your/assets \
+  --destination build/xbox360/assets \
+  --game-lib /path/to/your/Android/libMyGame.so \
+  --flash-swf /path/to/game_e_v1_87_g.dec.swf \
+  --ffdec /path/to/ffdec
+```
+
+Java must be installed (or provided with `--java`). The extractor writes
+`generated/flash/` beneath the staging destination, which is the Xbox
+FileUtils asset root. The SWF and FFDec are not bundled in the repository.
+
 The staging command rejects a playable package only when the tables are
 neither supplied nor generated. The explicit
 `--allow-missing-runtime-tables` option is only for diagnostic staging; it

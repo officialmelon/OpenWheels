@@ -1139,19 +1139,26 @@ float FFDrawNode::getLineWidth()
 }
 
 // @005b1ae8
-// Fills a polygon (counter-clockwise or clockwise, at most 100 vertices) with ear clipping and
-// returns the number of vertices added to _buffer (0 when count < 3 or no ear is found). A
-// clockwise polygon is reversed IN PLACE in the caller's array. borderWidth/borderColor unused.
+// Fills polygons with ear clipping (up to 100 vertices) and the general PolyFill
+// triangulator for larger outlines. A clockwise polygon is reversed IN PLACE only on the
+// small-polygon path. borderWidth/borderColor are unused.
 int FFDrawNode::drawPolyWithVerts(Vec2* verts, int count, Color4F fillColor, double borderWidth,
                                   Color4F borderColor)
 {
-    int vertex_count = 3 * count - 6;
-    ensureCapacity(vertex_count);
-
     if (count < 3)
     {
         return 0;
     }
+
+    // PartitionVert is a fixed 100-entry linked list. Do not write past it: the general
+    // triangulator supports detailed outlines with more points and handles self intersections.
+    if (count > 100)
+    {
+        return fallbackFill(verts, count, fillColor);
+    }
+
+    int vertex_count = 3 * count - 6;
+    ensureCapacity(vertex_count);
 
     V2F_C4B_T2F_Triangle* triangles = (V2F_C4B_T2F_Triangle*)(_buffer + _bufferCount);
 

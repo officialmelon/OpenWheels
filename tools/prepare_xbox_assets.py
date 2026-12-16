@@ -69,6 +69,36 @@ def stage_assets(source: Path, destination: Path, ffmpeg: str) -> tuple[int, int
     return copied, converted
 
 
+def generate_flash_art(
+    game_swf: Path,
+    destination: Path,
+    ffdec: Path | None = None,
+    java: str | None = None,
+) -> None:
+    """Extract browser NPC/item sprites from a user-supplied decrypted game SWF."""
+    game_swf = game_swf.resolve()
+    destination = destination.resolve()
+    if not game_swf.is_file():
+        raise FileNotFoundError(f"browser game SWF does not exist: {game_swf}")
+
+    tools_directory = Path(__file__).resolve().parent
+    extractor = tools_directory / "assets" / "extract_flash_items.py"
+    if not extractor.is_file():
+        raise FileNotFoundError(f"Flash art extractor does not exist: {extractor}")
+
+    # The Xbox FileUtils root is game:/assets/, so this creates assets/generated/flash/.
+    command = [
+        sys.executable, str(extractor),
+        "--swf", str(game_swf),
+        "--out", str(destination / "generated"),
+    ]
+    if ffdec is not None:
+        command.extend(["--ffdec", str(ffdec.resolve())])
+    if java is not None:
+        command.extend(["--java", java])
+    subprocess.run(command, check=True)
+
+
 def generate_runtime_tables(game_library: Path, destination: Path, ios_binary: Path | None = None) -> None:
     """Generate soundlist.tsv and gametext.tsv beside the staged assets."""
     game_library = game_library.resolve()
@@ -134,6 +164,12 @@ def main() -> int:
                         help="ffmpeg executable (default: ffmpeg on PATH)")
     parser.add_argument("--game-lib", type=Path,
                         help="user-owned Android arm64 libMyGame.so; generates soundlist.tsv and gametext.tsv")
+    parser.add_argument("--flash-swf", type=Path,
+                        help="user-owned decrypted game_e_v1_87_g.dec.swf; extracts detailed browser NPC/item art")
+    parser.add_argument("--ffdec", type=Path,
+                        help="FFDec directory containing lib/ffdec_lib.jar (used with --flash-swf)")
+    parser.add_argument("--java",
+                        help="Java executable for FFDec (used with --flash-swf)")
     parser.add_argument("--ios-binary", type=Path,
                         help="optional user-owned iOS game binary for OW_IOSTEXT entries")
     parser.add_argument(
@@ -145,6 +181,8 @@ def main() -> int:
 
     if args.ios_binary is not None and args.game_lib is None:
         parser.error("--ios-binary requires --game-lib")
+    if args.flash_swf is None and (args.ffdec is not None or args.java is not None):
+        parser.error("--ffdec and --java require --flash-swf")
 
     try:
         require_runtime_tables(
@@ -153,6 +191,14 @@ def main() -> int:
         )
         copied, converted = stage_assets(args.source, args.destination, args.ffmpeg)
         print(f"staged {copied} files and converted {converted} audio files to OGG")
+        if args.flash_swf is not None:
+            generate_flash_art(args.flash_swf, args.destination, args.ffdec, args.java)
+        elif not (args.destination / "generated" / "flash" / "index.tsv").is_file():
+            print(
+                "note: generated/flash/index.tsv is absent; browser NPCs/items will use "
+                "simple shape fallbacks. Pass --flash-swf to stage the detailed art.",
+                file=sys.stderr,
+            )
         if args.game_lib is not None:
             generate_runtime_tables(args.game_lib, args.destination, args.ios_binary)
         elif all((args.destination / name).is_file() for name in ("soundlist.tsv", "gametext.tsv")):
@@ -167,7 +213,7 @@ def main() -> int:
         print(f"asset staging failed: {exc}", file=sys.stderr)
         return 2
     except subprocess.CalledProcessError as exc:
-        print(f"asset conversion/table generation failed: {exc}", file=sys.stderr)
+        print(f"asset conversion/table/Flash-art generation failed: {exc}", file=sys.stderr)
         return 3
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"asset staging failed: {exc}", file=sys.stderr)

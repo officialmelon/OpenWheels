@@ -17,6 +17,7 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 from unittest.mock import patch
 
 from tools.prepare_xbox_assets import (
+    generate_flash_art,
     generate_runtime_tables,
     require_runtime_tables,
     stage_assets,
@@ -119,6 +120,35 @@ class XboxAssetStagingTests(unittest.TestCase):
             self.assertIn("extract_gametext.py", text_command[1])
             self.assertIn(str(destination / "gametext.tsv"), text_command)
             self.assertTrue(all(call.kwargs.get("check") for call in run.call_args_list))
+
+    def test_extracts_flash_npc_and_item_art_from_user_swf(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ow-xbox-flash-art-") as temporary:
+            root = Path(temporary)
+            swf = root / "game_e_v1_87_g.dec.swf"
+            swf.write_bytes(b"synthetic SWF")
+            ffdec = root / "ffdec"
+            destination = root / "assets"
+
+            with patch("tools.prepare_xbox_assets.subprocess.run") as run:
+                generate_flash_art(swf, destination, ffdec, "/usr/bin/java")
+
+            self.assertEqual(run.call_count, 1)
+            command = run.call_args.args[0]
+            self.assertIn("extract_flash_items.py", command[1])
+            self.assertIn("--swf", command)
+            self.assertIn(str(swf.resolve()), command)
+            self.assertIn("--ffdec", command)
+            self.assertIn(str(ffdec.resolve()), command)
+            self.assertIn("--java", command)
+            self.assertIn("/usr/bin/java", command)
+            self.assertIn(str((destination / "generated").resolve()), command)
+            self.assertTrue(run.call_args.kwargs.get("check"))
+
+    def test_rejects_missing_flash_swf_for_art_extraction(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ow-xbox-flash-art-") as temporary:
+            root = Path(temporary)
+            with self.assertRaisesRegex(FileNotFoundError, "browser game SWF does not exist"):
+                generate_flash_art(root / "missing.swf", root / "assets")
 
     def test_rejects_missing_game_library_for_runtime_tables(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ow-xbox-tables-") as temporary:
