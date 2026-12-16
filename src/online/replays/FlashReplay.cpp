@@ -76,32 +76,6 @@ std::string ReplayInput::toBytes() const {
     return out;
 }
 
-uint8_t flashToMobile(uint8_t f) {
-    uint8_t m = 0;
-    if (f & 0x80) m |= 0x08;  // left  -> lean back
-    if (f & 0x40) m |= 0x04;  // right -> lean forward
-    if (f & 0x20) m |= 0x01;  // up    -> forward
-    if (f & 0x10) m |= 0x02;  // down  -> back
-    if (f & 0x08) m |= 0x10;  // space
-    if (f & 0x04) m |= 0x20;  // shift
-    if (f & 0x02) m |= 0x40;  // ctrl
-    if (f & 0x01) m |= 0x80;  // z (eject)
-    return m;
-}
-
-uint8_t mobileToFlash(uint8_t m) {
-    uint8_t f = 0;
-    if (m & 0x08) f |= 0x80;
-    if (m & 0x04) f |= 0x40;
-    if (m & 0x01) f |= 0x20;
-    if (m & 0x02) f |= 0x10;
-    if (m & 0x10) f |= 0x08;
-    if (m & 0x20) f |= 0x04;
-    if (m & 0x40) f |= 0x02;
-    if (m & 0x80) f |= 0x01;
-    return f;
-}
-
 namespace {
 
 void readReplay(tinyxml2::XMLElement* rp, ReplayInfo& r) {

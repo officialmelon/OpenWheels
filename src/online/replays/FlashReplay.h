@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "online/OnlineLevel.h"
+#include "online/replays/ReplayKeys.h"
 
 namespace online {
 namespace replays {
@@ -70,10 +71,8 @@ struct ReplayInput {
     std::string toBytes() const;
 };
 
-// Flash key byte <-> the mobile control byte (0x01 forward, 0x02 back, 0x04 lean forward,
-// 0x08 lean back, 0x10 space, 0x20 shift, 0x40 ctrl, 0x80 eject).
-uint8_t flashToMobile(uint8_t flashByte);
-uint8_t mobileToFlash(uint8_t mobileByte);
+// Flash key byte <-> the mobile control byte: flashToMobile / mobileToFlash in
+// online/replays/ReplayKeys.h (the lean bits depend on whether the character is ejected).
 
 // Parsers.
 bool parseReplayList(const std::string& body, std::vector<ReplayInfo>& replays, int* page, int* perPage,
