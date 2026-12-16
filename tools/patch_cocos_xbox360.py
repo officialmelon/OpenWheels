@@ -2113,7 +2113,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v13"
+    marker = cocos / ".openwheels-xbox360-patched-v14"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2127,9 +2127,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v10",
         cocos / ".openwheels-xbox360-patched-v11",
         cocos / ".openwheels-xbox360-patched-v12",
+        cocos / ".openwheels-xbox360-patched-v13",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v13 already applied")
+        print("Cocos XSDK/Xenos patch v14 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2182,8 +2183,8 @@ def main() -> None:
     patch_engine_platform(cocos)
     patch_network(cocos)
     patch_font_freetype(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v13\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, fast CPU-shadowed mutable font-atlas row uploads, direct TTF load diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v14\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, fast CPU-shadowed mutable font-atlas row uploads, complete FreeType initialization diagnostics, direct TTF load diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
