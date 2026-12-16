@@ -5,6 +5,9 @@
 #include <cmath>
 #include <limits>
 #include <vector>
+#if defined(OW_XBOX360)
+#include "xsdk/log.h"
+#endif
 
 #include "cocos2d.h"
 #include "extensions/GUI/CCScrollView/CCScrollView.h"
@@ -501,6 +504,15 @@ void strokeRect(DrawNode* node, const Rect& r, float radius, const Color4F& colo
 void drawGlow(const Rect& rect)
 {
     State& s = st();
+#if defined(OW_XBOX360)
+    static unsigned int xboxFocusTraceCount = 0;
+    if (xboxFocusTraceCount++ < 24) {
+        xsdk_log_write("OpenWheels Xbox: drawing controller focus rect=%.1f,%.1f %.1fx%.1f attached=%u",
+                       rect.origin.x, rect.origin.y, rect.size.width, rect.size.height,
+                       static_cast<unsigned>(s.overlay && (s.overlay->getParent() ||
+                           Director::getInstance()->getNotificationNode() == s.overlay.get())));
+    }
+#endif
     s.glow->clear();
     const float pulse = 0.75f + 0.25f * std::sin(s.clock * 5.0f);
     const Rect r(rect.origin.x - 14.0f, rect.origin.y - 14.0f, rect.size.width + 28.0f, rect.size.height + 28.0f);
