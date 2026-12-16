@@ -32,7 +32,8 @@ bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor);
 
 // Sets the column-major model-view-projection matrix applied by both shader variants.
 void setMvp(const float matrix[16]);
-TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes);
+TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes,
+                            bool retainCpuCopy = false);
 void destroyTexture(TextureId texture);
 
 // Updates an RGBA subrectangle. The texture is read back, patched and uploaded after the GPU fence.
