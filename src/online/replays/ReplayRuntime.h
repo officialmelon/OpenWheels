@@ -35,7 +35,7 @@ namespace replays {
 struct RunRecord {
     OnlineLevelInfo level;
     int character = 1;                 // browser character id
-    std::vector<uint8_t> steps;        // mobile control byte per world step
+    std::vector<uint8_t> steps;        // mobile control byte per world step (lean bits as riding)
     int stepsPerFrame = 2;             // world steps per 30 Hz frame (online/FlashPhysics.h)
     std::vector<MouseEntry> mouse;     // Flash iterations
     bool completed = false;

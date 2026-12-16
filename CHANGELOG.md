@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.9
+
+### Fixed
+- **Browser replays with the crawling controls swapped** (#56): a replay from the site pressed the
+  push-up pose for the left key and the arch pose for the right one once the character was ejected.
+  The left / right keys of a browser replay now press the poses on their own side, as the keys do
+  live since #24, and runs recorded here are saved the same way.
+
 ## v0.5.8
 
 ### Fixed

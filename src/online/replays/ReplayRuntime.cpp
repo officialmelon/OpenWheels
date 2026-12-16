@@ -5,6 +5,7 @@
 #include <functional>
 
 #include "cocos2d.h"
+#include "CharacterB2D.h"
 #include "Gameplay.h"
 #include "LevelB2D.h"
 #include "LevelSession.h"
@@ -17,6 +18,7 @@
 #include "online/FlashPhysics.h"
 #include "online/FlashRuntime.h"
 #include "online/OnlineUi.h"
+#include "online/vehicles/UserVehicle.h"
 #include "qol/CharacterChoice.h"  // QOL (PC addition)
 #include "restored/Restored.h"
 
@@ -71,6 +73,17 @@ float g_progressWidth = 0.0f;
 Session* session() { return Settings::getInstance()->getCurrentSession(); }
 
 size_t hashXml(const std::string& s) { return std::hash<std::string>()(s); }
+
+// The main character is ejected and not riding a browser user vehicle: its lean bits are then the
+// crawling poses, whose sides are swapped against the riding layout (online/replays/ReplayKeys.h).
+bool crawling() {
+    Session* s = session();
+    LevelB2D* level = s ? s->getLevel() : nullptr;
+    CharacterB2D* character = level ? level->getCharacter() : nullptr;
+    if (!character || !character->getEjected()) return false;
+    UserVehicleRider* rider = userVehicleRider(character, false);
+    return !(rider && rider->vehicle);
+}
 
 void installCompletionListener() {
     static bool installed = false;
@@ -277,11 +290,13 @@ void gameplayState(ReplayData* data, bool isReplay, unsigned char* state) {
         // The byte of the Flash frame the next world step belongs to (one step per frame with
         // the browser physics profile, two on the mobile one).
         const size_t frame = (size_t)(g_steps / stepsPerFlashFrame());
-        *state = frame < g_watch.input.keys.size() ? flashToMobile(g_watch.input.keys[frame]) : 0;
+        *state = frame < g_watch.input.keys.size() ? flashToMobile(g_watch.input.keys[frame], crawling()) : 0;
         updateOverlay();
     } else if (g_mode == Mode::Record) {
         if (g_testInput) *state = g_testInput(g_steps);
-        g_frameState = *state;
+        // Recorded in the riding convention (RunRecord::steps), so toInput() writes the left key
+        // for the left crawling pose as the browser game does.
+        g_frameState = crawling() ? flashToMobile(mobileToFlash(*state, true)) : *state;
     }
 }
 
