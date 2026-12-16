@@ -534,6 +534,21 @@ def patch_texture2d(path: Path) -> None:
         "    }\n"
         "    const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);\n"
         "    if (pixelCount > static_cast<size_t>(-1) / sourceBytesPerPixel) return false;\n"
+        "    if (_pixelFormat == PixelFormat::A8 || _pixelFormat == PixelFormat::AI88) {\n"
+        "        static unsigned int xboxAtlasMaskTraceCount = 0;\n"
+        "        if (xboxAtlasMaskTraceCount++ < 64) {\n"
+        "            const unsigned char* mask = static_cast<const unsigned char*>(data);\n"
+        "            size_t nonZero = 0; unsigned int maximum = 0;\n"
+        "            for (size_t i = 0; i < pixelCount; ++i) {\n"
+        "                const unsigned int value = mask[i * sourceBytesPerPixel + (_pixelFormat == PixelFormat::AI88 ? 1u : 0u)];\n"
+        "                if (value != 0) ++nonZero;\n"
+        "                if (value > maximum) maximum = value;\n"
+        "            }\n"
+        "            xsdk_log_write(\"OpenWheels Xbox: glyph mask update texture=%u format=%d rect=%dx%d nonzero=%u/%u max=%u\",\n"
+        "                static_cast<unsigned>(_name), static_cast<int>(_pixelFormat), width, height,\n"
+        "                static_cast<unsigned>(nonZero), static_cast<unsigned>(pixelCount), maximum);\n"
+        "        }\n"
+        "    }\n"
         "    std::vector<uint8_t> rgba;\n"
         "    if (!xboxConvertPixelsToRgba(static_cast<const unsigned char*>(data), pixelCount * sourceBytesPerPixel, _pixelFormat, width, height, rgba)) return false;\n"
         "    const bool updated = openwheels::xbox360::renderer::updateTextureRGBA(\n"
@@ -2113,7 +2128,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v14"
+    marker = cocos / ".openwheels-xbox360-patched-v15"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2128,9 +2143,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v11",
         cocos / ".openwheels-xbox360-patched-v12",
         cocos / ".openwheels-xbox360-patched-v13",
+        cocos / ".openwheels-xbox360-patched-v14",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v14 already applied")
+        print("Cocos XSDK/Xenos patch v15 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2183,8 +2199,8 @@ def main() -> None:
     patch_engine_platform(cocos)
     patch_network(cocos)
     patch_font_freetype(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v14\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, fast CPU-shadowed mutable font-atlas row uploads, complete FreeType initialization diagnostics, direct TTF load diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v15\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, fast CPU-shadowed mutable font-atlas row uploads, glyph-mask coverage and draw diagnostics, complete FreeType initialization diagnostics, direct TTF load diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
