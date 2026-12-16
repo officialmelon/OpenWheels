@@ -68,7 +68,17 @@ void SecondaryMenu::addHeader()
     }
     if (!_headerLabel)
     {
-        cocos2d::log("SecondaryMenu: both Clarendon TTF faces failed for '%s'", _title.c_str());
+        cocos2d::log("SecondaryMenu: Clarendon unavailable for '%s'; trying Arial Bold", _title.c_str());
+        _headerLabel = Label::createWithTTF(_title, "fonts/Arial Bold.ttf", (float)_headerFontSize);
+    }
+    if (!_headerLabel)
+    {
+        cocos2d::log("SecondaryMenu: Arial Bold unavailable for '%s'; trying Arial", _title.c_str());
+        _headerLabel = Label::createWithTTF(_title, "fonts/Arial.ttf", (float)_headerFontSize);
+    }
+    if (!_headerLabel)
+    {
+        cocos2d::log("SecondaryMenu: all Clarendon and Arial fonts failed for '%s'", _title.c_str());
         return;
     }
     _headerLabel->setAlignment(TextHAlignment::CENTER);
