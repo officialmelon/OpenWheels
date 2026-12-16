@@ -1003,6 +1003,65 @@ def patch_camera(cocos: Path) -> None:
 
 
 
+
+def patch_font_freetype(cocos: Path) -> None:
+    """Trace the TTF path used by Label::createWithTTF on the Xbox target."""
+    path = cocos / "cocos/2d/CCFontFreeType.cpp"
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        '#include "platform/CCFileUtils.h"\\n',
+        '#include "platform/CCFileUtils.h"\\n'
+        '#if defined(OW_XBOX360)\\n'
+        '#include "xsdk/log.h"\\n'
+        '#endif\\n',
+        "Xbox FreeType diagnostics include",
+    )
+    source = replace_once(
+        source,
+        "        s_cacheFontData[fontName].data = FileUtils::getInstance()->getDataFromFile(fontName);    \\n",
+        "        s_cacheFontData[fontName].data = FileUtils::getInstance()->getDataFromFile(fontName);    \\n"
+        "#if defined(OW_XBOX360)\\n"
+        "        {\\n"
+        "            const std::string resolved = FileUtils::getInstance()->fullPathForFilename(fontName);\\n"
+        "            xsdk_log_write(\\\"OpenWheels Xbox: TTF load '%s' resolved='%s' bytes=%llu\\\",\\n"
+        "                           fontName.c_str(), resolved.c_str(),\\n"
+        "                           static_cast<unsigned long long>(s_cacheFontData[fontName].data.getSize()));\\n"
+        "        }\\n"
+        "#endif\\n",
+        "Xbox FreeType resolved font path and byte count",
+    )
+    source = replace_once(
+        source,
+        "    if (FT_New_Memory_Face(getFTLibrary(), s_cacheFontData[fontName].data.getBytes(), s_cacheFontData[fontName].data.getSize(), 0, &face ))\\n"
+        "        return false;\\n",
+        "    if (FT_New_Memory_Face(getFTLibrary(), s_cacheFontData[fontName].data.getBytes(), s_cacheFontData[fontName].data.getSize(), 0, &face ))\\n"
+        "    {\\n"
+        "#if defined(OW_XBOX360)\\n"
+        "        xsdk_log_write(\\\"OpenWheels Xbox: FreeType rejected font data for '%s'\\\", fontName.c_str());\\n"
+        "#endif\\n"
+        "        return false;\\n"
+        "    }\\n",
+        "Xbox FreeType memory face failure",
+    )
+    source = replace_once(
+        source,
+        "        if (s_cacheFontData[fontName].data.isNull())\\n"
+        "        {\\n"
+        "            return false;\\n"
+        "        }\\n",
+        "        if (s_cacheFontData[fontName].data.isNull())\\n"
+        "        {\\n"
+        "#if defined(OW_XBOX360)\\n"
+        "            xsdk_log_write(\\\"OpenWheels Xbox: TTF file missing or unreadable: '%s'\\\", fontName.c_str());\\n"
+        "#endif\\n"
+        "            return false;\\n"
+        "        }\\n",
+        "Xbox missing TTF diagnostic",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_network(cocos: Path) -> None:
     """Enable Cocos HTTP with certificate-verified XSDK libcurl."""
     network_cmake = cocos / "cocos/network/CMakeLists.txt"
@@ -2009,7 +2068,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v12"
+    marker = cocos / ".openwheels-xbox360-patched-v13"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2022,9 +2081,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v9",
         cocos / ".openwheels-xbox360-patched-v10",
         cocos / ".openwheels-xbox360-patched-v11",
+        cocos / ".openwheels-xbox360-patched-v12",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v12 already applied")
+        print("Cocos XSDK/Xenos patch v13 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2055,6 +2115,7 @@ def main() -> None:
         cocos / "cocos/platform/CMakeLists.txt",
         cocos / "cocos/audio/CMakeLists.txt",
         cocos / "cocos/platform/linux/CCDevice-linux.cpp",
+        cocos / "cocos/2d/CCFontFreeType.cpp",
         cocos / "external/CMakeLists.txt",
     )
     if not all(path.is_file() for path in required + engine_required):
@@ -2075,8 +2136,9 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v12\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, fast CPU-shadowed mutable font-atlas row uploads, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, texture and packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    patch_font_freetype(cocos)
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v13\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, fast CPU-shadowed mutable font-atlas row uploads, direct TTF load diagnostics, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, texture diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
