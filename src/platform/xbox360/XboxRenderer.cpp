@@ -446,7 +446,10 @@ bool setPresentationTarget(uint32_t width, uint32_t height)
 
 bool registerRenderTarget(TextureId texture)
 {
-    if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots || !waitForAllDraws()) return false;
+    // Registration only changes CPU-side texture metadata. A newly-created
+    // render texture has not been submitted to the GPU yet, so a global draw
+    // fence here would only serialize scene construction with the last frame.
+    if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots) return false;
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used || record.texture.format != XSDK_FORMAT_R8G8B8A8 ||
         record.texture.width < 8 || record.texture.height < 8 ||
@@ -471,8 +474,11 @@ bool beginRenderTarget(TextureId texture, bool clearsColor)
 {
     // The port's callers use beginWithClear(); preserving prior contents or
     // drawing an uncleared target is not implemented by this initial path.
+    // XSDK queues target binds, draws and resolves in one ordered command
+    // stream. The new target command follows previous frame draws; only CPU
+    // writes to texture memory need a fence (waitForTexture handles those).
     if (!g_initialized || !clearsColor || !g_currentTarget.valid || !g_currentTarget.presentation ||
-        g_renderTargetActive || texture == kInvalidTexture || texture > kTextureSlots || !waitForAllDraws()) return false;
+        g_renderTargetActive || texture == kInvalidTexture || texture > kTextureSlots) return false;
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used || !record.renderTarget) return false;
     const uint32_t width = record.texture.width, height = record.texture.height;
@@ -505,8 +511,10 @@ bool beginRenderTarget(TextureId texture, bool clearsColor)
 
 bool clearRenderTarget(TextureId texture, float red, float green, float blue, float alpha)
 {
+    // The resolve is queued after the draws that produced this target. GPU
+    // FIFO ordering makes a CPU-side wait unnecessary here.
     if (!g_initialized || !g_renderTargetActive || !g_currentTarget.valid || g_currentTarget.texture != texture ||
-        texture == kInvalidTexture || texture > kTextureSlots || !waitForAllDraws()) return false;
+        texture == kInvalidTexture || texture > kTextureSlots) return false;
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used || !record.renderTarget) return false;
     const auto channel = [](float value) -> uint32_t {
@@ -525,8 +533,10 @@ bool clearRenderTarget(TextureId texture, float red, float green, float blue, fl
 
 bool endRenderTarget(TextureId texture)
 {
+    // Queue the target resolve and presentation-target restore behind the
+    // render-target draws; the Xenos command processor executes them in order.
     if (!g_initialized || !g_renderTargetActive || !g_currentTarget.valid || g_currentTarget.texture != texture ||
-        texture == kInvalidTexture || texture > kTextureSlots || !waitForAllDraws()) return false;
+        texture == kInvalidTexture || texture > kTextureSlots) return false;
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used || !record.renderTarget) return false;
     xsdk_gpu_resolve_texture(&record.texture, 0x00000000u);
