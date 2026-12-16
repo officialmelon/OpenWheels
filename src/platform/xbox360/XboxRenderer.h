@@ -36,7 +36,7 @@ TextureId createTextureRGBA(uint32_t width, uint32_t height, const uint8_t* rgba
                             bool retainCpuCopy = false);
 void destroyTexture(TextureId texture);
 
-// Updates an RGBA subrectangle. The texture is read back, patched and uploaded after the GPU fence.
+// Updates an RGBA subrectangle after submitted draws finish. Mutable atlas textures use a CPU shadow and upload only affected rows; other textures use the readback fallback.
 bool updateTextureRGBA(
     TextureId texture,
     uint32_t offsetX,
