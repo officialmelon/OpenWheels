@@ -1010,53 +1010,55 @@ def patch_font_freetype(cocos: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
         source,
-        '#include "platform/CCFileUtils.h"\\n',
-        '#include "platform/CCFileUtils.h"\\n'
-        '#if defined(OW_XBOX360)\\n'
-        '#include "xsdk/log.h"\\n'
-        '#endif\\n',
+        '#include "platform/CCFileUtils.h"\n',
+        '#include "platform/CCFileUtils.h"\n'
+        '#if defined(OW_XBOX360)\n'
+        '#include "xsdk/log.h"\n'
+        '#endif\n',
         "Xbox FreeType diagnostics include",
     )
     source = replace_once(
         source,
-        "        s_cacheFontData[fontName].data = FileUtils::getInstance()->getDataFromFile(fontName);    \\n",
-        "        s_cacheFontData[fontName].data = FileUtils::getInstance()->getDataFromFile(fontName);    \\n"
-        "#if defined(OW_XBOX360)\\n"
-        "        {\\n"
-        "            const std::string resolved = FileUtils::getInstance()->fullPathForFilename(fontName);\\n"
-        "            xsdk_log_write(\\\"OpenWheels Xbox: TTF load '%s' resolved='%s' bytes=%llu\\\",\\n"
-        "                           fontName.c_str(), resolved.c_str(),\\n"
-        "                           static_cast<unsigned long long>(s_cacheFontData[fontName].data.getSize()));\\n"
-        "        }\\n"
-        "#endif\\n",
+        "        s_cacheFontData[fontName].data = FileUtils::getInstance()->getDataFromFile(fontName);    \n",
+        "        s_cacheFontData[fontName].data = FileUtils::getInstance()->getDataFromFile(fontName);    \n"
+        "#if defined(OW_XBOX360)\n"
+        "        { \n"
+        "            const std::string resolved = FileUtils::getInstance()->fullPathForFilename(fontName);\n"
+        "            xsdk_log_write(\"OpenWheels Xbox: TTF load '%s' resolved='%s' bytes=%llu\",\n"
+        "                           fontName.c_str(), resolved.c_str(),\n"
+        "                           static_cast<unsigned long long>(s_cacheFontData[fontName].data.getSize()));\n"
+        "        }\n"
+        "#endif\n",
         "Xbox FreeType resolved font path and byte count",
     )
     source = replace_once(
         source,
-        "    if (FT_New_Memory_Face(getFTLibrary(), s_cacheFontData[fontName].data.getBytes(), s_cacheFontData[fontName].data.getSize(), 0, &face ))\\n"
-        "        return false;\\n",
-        "    if (FT_New_Memory_Face(getFTLibrary(), s_cacheFontData[fontName].data.getBytes(), s_cacheFontData[fontName].data.getSize(), 0, &face ))\\n"
-        "    {\\n"
-        "#if defined(OW_XBOX360)\\n"
-        "        xsdk_log_write(\\\"OpenWheels Xbox: FreeType rejected font data for '%s'\\\", fontName.c_str());\\n"
-        "#endif\\n"
-        "        return false;\\n"
-        "    }\\n",
+        "    if (FT_New_Memory_Face(getFTLibrary(), s_cacheFontData[fontName].data.getBytes(), s_cacheFontData[fontName].data.getSize(), 0, &face ))\n"
+        "        return false;\n",
+        "    if (FT_New_Memory_Face(getFTLibrary(), s_cacheFontData[fontName].data.getBytes(), s_cacheFontData[fontName].data.getSize(), 0, &face ))\n"
+        "    {\n"
+        "#if defined(OW_XBOX360)\n"
+        "        xsdk_log_write(\"OpenWheels Xbox: FreeType rejected font data for '%s'\",\n"
+        "                       fontName.c_str());\n"
+        "#endif\n"
+        "        return false;\n"
+        "    }\n",
         "Xbox FreeType memory face failure",
     )
     source = replace_once(
         source,
-        "        if (s_cacheFontData[fontName].data.isNull())\\n"
-        "        {\\n"
-        "            return false;\\n"
-        "        }\\n",
-        "        if (s_cacheFontData[fontName].data.isNull())\\n"
-        "        {\\n"
-        "#if defined(OW_XBOX360)\\n"
-        "            xsdk_log_write(\\\"OpenWheels Xbox: TTF file missing or unreadable: '%s'\\\", fontName.c_str());\\n"
-        "#endif\\n"
-        "            return false;\\n"
-        "        }\\n",
+        "        if (s_cacheFontData[fontName].data.isNull())\n"
+        "        {\n"
+        "            return false;\n"
+        "        }\n",
+        "        if (s_cacheFontData[fontName].data.isNull())\n"
+        "        {\n"
+        "#if defined(OW_XBOX360)\n"
+        "            xsdk_log_write(\"OpenWheels Xbox: TTF file missing or unreadable: '%s'\",\n"
+        "                           fontName.c_str());\n"
+        "#endif\n"
+        "            return false;\n"
+        "        }\n",
         "Xbox missing TTF diagnostic",
     )
     path.write_text(source, encoding="utf-8")
