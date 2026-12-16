@@ -37,8 +37,16 @@ bool OptionsMenuItem::init(std::string text, int tag, const std::function<void(R
     _textLabel = Label::createWithTTF(text, "fonts/ClarendonLTStd-Bold.ttf", 100.0f);
     if (!_textLabel)
     {
-        cocos2d::log("OptionsMenuItem: TTF label creation failed for '%s' (fonts/ClarendonLTStd-Bold.ttf)",
-                   text.c_str());
+        // Keep the settings list usable when the bold face is absent from an
+        // otherwise valid asset package. The regular Clarendon face is part
+        // of the game's font set and is a safe functional fallback.
+        cocos2d::log("OptionsMenuItem: bold TTF unavailable for '%s'; trying regular Clarendon",
+                    text.c_str());
+        _textLabel = Label::createWithTTF(text, "fonts/ClarendonLTStd.ttf", 100.0f);
+    }
+    if (!_textLabel)
+    {
+        cocos2d::log("OptionsMenuItem: both Clarendon TTF faces failed for '%s'", text.c_str());
         return false;
     }
 
