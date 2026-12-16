@@ -17,16 +17,17 @@ constexpr uint32_t kVertexBufferBytes = kMaxVertices * sizeof(TexturedVertex);
 constexpr uint32_t kIndexBufferBytes = ((kMaxIndices * sizeof(uint16_t) + 3u) & ~3u);
 constexpr uint32_t kWaitTimeoutMilliseconds = 1000;
 constexpr uint32_t kTextureSlots = 2048;
-const uint32_t kSolidStreamStrides[] = { sizeof(SolidVertex) };
 const uint32_t kTexturedStreamStrides[] = { sizeof(TexturedVertex) };
-const XsdkVertexElement kSolidVertexLayout[] = {
-    { XSDK_USAGE_POSITION, 0, XSDK_VERTEX_FLOAT2, 0, 0, { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
-    { XSDK_USAGE_COLOR, 0, XSDK_VERTEX_FLOAT4, 0, 2 * sizeof(float), { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
-};
+const uint32_t kCocosTexturedStreamStrides[] = { sizeof(CocosVertex) };
 const XsdkVertexElement kTexturedVertexLayout[] = {
     { XSDK_USAGE_POSITION, 0, XSDK_VERTEX_FLOAT2, 0, 0, { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
     { XSDK_USAGE_COLOR, 0, XSDK_VERTEX_FLOAT4, 0, 2 * sizeof(float), { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
     { XSDK_USAGE_TEXCOORD, 0, XSDK_VERTEX_FLOAT2, 0, 6 * sizeof(float), { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
+};
+const XsdkVertexElement kCocosTexturedVertexLayout[] = {
+    { XSDK_USAGE_POSITION, 0, XSDK_VERTEX_FLOAT2, 0, 0, { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
+    { XSDK_USAGE_COLOR, 0, XSDK_VERTEX_UBYTE4N, 0, offsetof(CocosVertex, r), { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
+    { XSDK_USAGE_TEXCOORD, 0, XSDK_VERTEX_FLOAT2, 0, offsetof(CocosVertex, u), { XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN, XSDK_COMPONENT_OWN }, false },
 };
 struct TextureRecord {
     bool used;
@@ -72,8 +73,8 @@ void updateSamplerState(TextureRecord& record)
     };
     xsdk_texture_sampler_state(&record.sampler, &sampler);
 }
-XsdkShader g_solidVertexShader = {}, g_solidPixelShader = {};
 XsdkShader g_texturedVertexShader = {}, g_texturedPixelShader = {};
+XsdkShader g_cocosTexturedVertexShader = {};
 XsdkBlendState g_alphaBlend = {};
 // Each submitted batch owns one buffer slot until its GPU fence signals. The
 // ring lets the CPU fill the next batch without overwriting vertices/indices
@@ -83,7 +84,6 @@ volatile uint32_t* g_vertexBuffers[kDrawBufferCount] = {};
 volatile uint32_t* g_indexBuffers[kDrawBufferCount] = {};
 uint32_t g_drawFences[kDrawBufferCount] = {};
 uint32_t g_currentDrawBuffer = kDrawBufferCount - 1;
-uint32_t g_indexStaging[kIndexBufferBytes / sizeof(uint32_t)] = {};
 bool g_drawBufferAcquired = false;
 bool g_initialized = false;
 TextureId g_solidWhiteTexture = kInvalidTexture;
@@ -93,7 +93,6 @@ float g_mvp[16] = {
     0, 0, 1, 0,
     0, 0, 0, 1
 };
-uint32_t g_staging[kVertexBufferBytes / sizeof(uint32_t)] = {};
 TextureRecord g_textures[kTextureSlots] = {};
 struct RenderTargetState {
     bool valid;
@@ -237,8 +236,7 @@ void freeResources()
     }
     xsdk_shader_free(&g_texturedPixelShader);
     xsdk_shader_free(&g_texturedVertexShader);
-    xsdk_shader_free(&g_solidPixelShader);
-    xsdk_shader_free(&g_solidVertexShader);
+    xsdk_shader_free(&g_cocosTexturedVertexShader);
     g_drawBufferAcquired = false;
     g_currentDrawBuffer = kDrawBufferCount - 1;
     std::memset(&g_currentTarget, 0, sizeof(g_currentTarget));
@@ -255,11 +253,18 @@ bool uploadVertices(const void* vertices, uint32_t byteCount)
         (byteCount % sizeof(uint32_t)) != 0)
         return false;
 
-    std::memcpy(g_staging, vertices, byteCount);
+    // xsdk_gpu_alloc memory is write-combined and must be written with
+    // volatile 32-bit stores. Copy each source word straight to the GPU
+    // buffer; the former full-size staging array added another pass over every
+    // vertex batch and consumed 2 MiB of permanent RAM.
+    const uint8_t* source = static_cast<const uint8_t*>(vertices);
     const uint32_t words = byteCount / sizeof(uint32_t);
     volatile uint32_t* target = currentVertexBuffer();
-    for (uint32_t i = 0; i < words; ++i)
-        target[i] = g_staging[i];
+    for (uint32_t i = 0; i < words; ++i) {
+        uint32_t word = 0;
+        std::memcpy(&word, source + i * sizeof(uint32_t), sizeof(word));
+        target[i] = word;
+    }
     xsdk_gpu_invalidate(xsdk_gpu_address(target), byteCount);
     return true;
 }
@@ -275,12 +280,20 @@ bool uploadIndices(const uint16_t* indices, uint32_t indexCount)
     if (alignedIndexBytes > kIndexBufferBytes)
         return false;
 
-    std::memset(g_indexStaging, 0, alignedIndexBytes);
-    std::memcpy(g_indexStaging, indices, indexBytes);
+    // The final word may contain one padded 16-bit index. Zero-initialize
+    // each local word so the aligned GPU write preserves the old zero-padding
+    // behaviour without a separate 128 KiB staging array.
+    const uint8_t* source = reinterpret_cast<const uint8_t*>(indices);
     const uint32_t indexWords = alignedIndexBytes / sizeof(uint32_t);
     volatile uint32_t* target = currentIndexBuffer();
-    for (uint32_t i = 0; i < indexWords; ++i)
-        target[i] = g_indexStaging[i];
+    for (uint32_t i = 0; i < indexWords; ++i) {
+        uint32_t word = 0;
+        const uint32_t offset = i * sizeof(uint32_t);
+        const uint32_t remaining = indexBytes - offset;
+        const uint32_t copyBytes = remaining < sizeof(word) ? remaining : sizeof(word);
+        std::memcpy(&word, source + offset, copyBytes);
+        target[i] = word;
+    }
     xsdk_gpu_invalidate(xsdk_gpu_address(target), alignedIndexBytes);
     return true;
 }
@@ -339,24 +352,28 @@ bool setBlendFunction(uint32_t glSourceFactor, uint32_t glDestinationFactor)
 bool initialize()
 {
     if (g_initialized) return true;
-    g_solidVertexShader.microcode = nullptr;
-    g_solidPixelShader.microcode = nullptr;
     g_texturedVertexShader.microcode = nullptr;
     g_texturedPixelShader.microcode = nullptr;
+    g_cocosTexturedVertexShader.microcode = nullptr;
 
-    NTSTATUS status = xsdk_shader_load(&g_solidVertexShader, ow_quad_vert.container, ow_quad_vert.container_bytes);
+    NTSTATUS status = xsdk_shader_load(
+        &g_texturedVertexShader, ow_textured_vert.container, ow_textured_vert.container_bytes);
     if (NT_SUCCESS(status))
-        status = xsdk_shader_load(&g_solidPixelShader, ow_quad_frag.container, ow_quad_frag.container_bytes);
+        status = xsdk_shader_load(
+            &g_texturedPixelShader, ow_textured_frag.container, ow_textured_frag.container_bytes);
     if (NT_SUCCESS(status))
-        status = xsdk_shader_set_vertex_layout(&g_solidVertexShader, kSolidVertexLayout,
-            sizeof(kSolidVertexLayout) / sizeof(kSolidVertexLayout[0]), kSolidStreamStrides);
+        status = xsdk_shader_set_vertex_layout(
+            &g_texturedVertexShader, kTexturedVertexLayout,
+            sizeof(kTexturedVertexLayout) / sizeof(kTexturedVertexLayout[0]),
+            kTexturedStreamStrides);
     if (NT_SUCCESS(status))
-        status = xsdk_shader_load(&g_texturedVertexShader, ow_textured_vert.container, ow_textured_vert.container_bytes);
+        status = xsdk_shader_load(
+            &g_cocosTexturedVertexShader, ow_textured_vert.container, ow_textured_vert.container_bytes);
     if (NT_SUCCESS(status))
-        status = xsdk_shader_load(&g_texturedPixelShader, ow_textured_frag.container, ow_textured_frag.container_bytes);
-    if (NT_SUCCESS(status))
-        status = xsdk_shader_set_vertex_layout(&g_texturedVertexShader, kTexturedVertexLayout,
-            sizeof(kTexturedVertexLayout) / sizeof(kTexturedVertexLayout[0]), kTexturedStreamStrides);
+        status = xsdk_shader_set_vertex_layout(
+            &g_cocosTexturedVertexShader, kCocosTexturedVertexLayout,
+            sizeof(kCocosTexturedVertexLayout) / sizeof(kCocosTexturedVertexLayout[0]),
+            kCocosTexturedStreamStrides);
     if (!NT_SUCCESS(status)) {
         xsdk_log_write("OpenWheels: Xenos 2D shader setup failed: 0x%08X", static_cast<unsigned>(status));
         freeResources();
@@ -867,6 +884,57 @@ bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, ui
     xsdk_gpu_set_blend(&g_alphaBlend);
     xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), byteCount);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, vertexCount);
+    record.pendingDrawMask |= static_cast<uint8_t>(1u << g_currentDrawBuffer);
+    retireDrawBuffer();
+    return true;
+}
+
+bool drawIndexedCocosTriangles(
+    TextureId texture,
+    const CocosVertex* vertices,
+    uint32_t vertexCount,
+    const uint16_t* indices,
+    uint32_t indexCount)
+{
+    if (!g_initialized || texture == kInvalidTexture || texture > kTextureSlots ||
+        vertices == nullptr || indices == nullptr || vertexCount == 0 ||
+        vertexCount > kMaxVertices || indexCount == 0 || indexCount > kMaxIndices ||
+        (indexCount % 3) != 0) {
+        return false;
+    }
+
+    TextureRecord& record = g_textures[texture - 1];
+    if (!record.used)
+        return false;
+
+    for (uint32_t i = 0; i < indexCount; ++i) {
+        if (indices[i] >= vertexCount)
+            return false;
+    }
+
+    if (!acquireDrawBuffer())
+        return false;
+
+    const uint32_t vertexBytes = vertexCount * sizeof(CocosVertex);
+    if (!uploadVertices(vertices, vertexBytes) || !uploadIndices(indices, indexCount)) {
+        g_drawBufferAcquired = false;
+        return false;
+    }
+    const uint32_t indexAddress = xsdk_gpu_address(currentIndexBuffer());
+
+    // This vertex shader variant fetches Cocos' RGBA bytes as normalized
+    // UBYTE4N attributes. No CPU colour expansion or temporary converted
+    // vertex vector is needed.
+    xsdk_gpu_set_shaders(&g_cocosTexturedVertexShader, &g_texturedPixelShader);
+    xsdk_built_shader_set_literals(&ow_textured_vert);
+    xsdk_built_shader_set_literals(&ow_textured_frag);
+    xsdk_gpu_set_vertex_constants(
+        OW_TEXTURED_VERT_PUSH, g_mvp, OW_TEXTURED_VERT_PUSH_REGISTERS);
+    xsdk_gpu_set_texture(0, &record.texture, &record.sampler);
+    xsdk_gpu_set_blend(&g_alphaBlend);
+    xsdk_gpu_set_vertices(0, xsdk_gpu_address(currentVertexBuffer()), vertexBytes);
+    xsdk_gpu_draw_indexed(
+        XSDK_PRIMITIVE_TRIANGLE_LIST, indexAddress, indexCount, false);
     record.pendingDrawMask |= static_cast<uint8_t>(1u << g_currentDrawBuffer);
     retireDrawBuffer();
     return true;
