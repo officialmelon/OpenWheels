@@ -476,7 +476,8 @@ def patch_texture2d(path: Path) -> None:
         "    }\n"
         "    const auto texture = openwheels::xbox360::renderer::createTextureRGBA(\n"
         "        static_cast<uint32_t>(pixelsWide), static_cast<uint32_t>(pixelsHigh),\n"
-        "        rgba.data(), static_cast<uint32_t>(pixelsWide) * 4u);\n"
+        "        rgba.data(), static_cast<uint32_t>(pixelsWide) * 4u,\n"
+        "        pixelFormat == Texture2D::PixelFormat::A8 || pixelFormat == Texture2D::PixelFormat::AI88);\n"
         "    if (texture == openwheels::xbox360::renderer::kInvalidTexture) {\n"
         "        xsdk_log_write(\"OpenWheels Xbox: RGBA texture creation failed format=%d size=%dx%d\",\n"
         "            static_cast<int>(pixelFormat), pixelsWide, pixelsHigh);\n"
@@ -2008,7 +2009,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v11"
+    marker = cocos / ".openwheels-xbox360-patched-v12"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2020,9 +2021,10 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v8",
         cocos / ".openwheels-xbox360-patched-v9",
         cocos / ".openwheels-xbox360-patched-v10",
+        cocos / ".openwheels-xbox360-patched-v11",
     )
     if marker.is_file():
-        print("Cocos XSDK/Xenos patch v11 already applied")
+        print("Cocos XSDK/Xenos patch v12 already applied")
         return
     if any(path.is_file() for path in previous_markers):
         raise RuntimeError(
@@ -2073,8 +2075,8 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v11\n", encoding="utf-8")
-    print("Applied XSDK/Xenos renderer, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, release-safe texture atlas upload/update diagnostics, packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v12\n", encoding="utf-8")
+    print("Applied XSDK/Xenos renderer, fast CPU-shadowed mutable font-atlas row uploads, Xenon-endian packed-pixel decoding, RGBA8 source preservation, big-endian PNG and PVRv3, texture and packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
 if __name__ == "__main__":
