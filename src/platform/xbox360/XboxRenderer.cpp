@@ -566,6 +566,8 @@ bool endRenderTarget(TextureId texture)
     TextureRecord& record = g_textures[texture - 1];
     if (!record.used || !record.renderTarget) return false;
     xsdk_gpu_resolve_texture(&record.texture, 0x00000000u);
+    // Record the resolve even if restoring the parent target fails below.
+    record.pendingResolveFence = xsdk_gpu_fence();
     const RenderTargetState parent = g_parentTarget;
     g_renderTargetActive = false;
     std::memset(&g_parentTarget, 0, sizeof(g_parentTarget));
@@ -576,10 +578,8 @@ bool endRenderTarget(TextureId texture)
     g_currentTarget = parent;
     xsdk_gpu_set_viewport(parent.viewportX, parent.viewportY, parent.viewportWidth, parent.viewportHeight, 0.0f, 1.0f);
     xsdk_gpu_set_scissor(parent.scissorX, parent.scissorY, parent.scissorWidth, parent.scissorHeight);
-    // Fence is queued after the resolve, without waiting on the CPU. The
-    // texture remains usable for subsequent GPU draws, but CPU update/free
-    // paths must wait for this particular resolve before reusing its memory.
-    record.pendingResolveFence = xsdk_gpu_fence();
+    // The texture remains usable for subsequent GPU draws, but CPU update/free
+    // paths must wait for its resolve fence before reusing its memory.
     return true;
 }
 
