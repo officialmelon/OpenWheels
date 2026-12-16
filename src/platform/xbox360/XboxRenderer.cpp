@@ -411,7 +411,29 @@ void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
 
 bool setPresentationTarget(uint32_t width, uint32_t height)
 {
-    if (!g_initialized || width == 0 || height == 0 || g_renderTargetActive || !waitForAllDraws()) return false;
+    if (!g_initialized || width == 0 || height == 0 || g_renderTargetActive) return false;
+
+    // GLViewXSDK calls this when beginning every frame. Rebinding the same
+    // presentation surface does not change EDRAM placement or touch resources
+    // still consumed by the GPU, so do not fence/wait for the preceding frame.
+    // The draw-buffer ring already waits on a slot's fence before CPU reuse.
+    if (g_currentTarget.valid && g_currentTarget.presentation &&
+        g_currentTarget.width == width && g_currentTarget.height == height)
+    {
+        g_currentTarget.viewportX = 0.0f;
+        g_currentTarget.viewportY = 0.0f;
+        g_currentTarget.viewportWidth = static_cast<float>(width);
+        g_currentTarget.viewportHeight = static_cast<float>(height);
+        g_currentTarget.scissorX = 0;
+        g_currentTarget.scissorY = 0;
+        g_currentTarget.scissorWidth = width;
+        g_currentTarget.scissorHeight = height;
+        xsdk_gpu_set_viewport(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f);
+        xsdk_gpu_set_scissor(0, 0, width, height);
+        return true;
+    }
+
+    if (!waitForAllDraws()) return false;
 
     // Keep the presentation target at 1x until the Xenos EDRAM layout accounts
     // for BOTH depth and colour surfaces, plus any concurrently allocated
