@@ -1,6 +1,7 @@
 #include "platform/xbox360/XboxRenderer.h"
 #include <cstring>
 #include <limits>
+#include <new>
 #include <vector>
 #include "xsdk/gpu.h"
 #include "xsdk/log.h"
