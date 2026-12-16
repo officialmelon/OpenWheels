@@ -544,9 +544,14 @@ void drawPointer(const Vec2& at, bool down)
 {
     State& s = st();
     s.pointerDot->clear();
-    s.pointerDot->drawDot(at, down ? 30.0f : 36.0f, Color4F(0.0f, 0.0f, 0.0f, 0.55f));
-    s.pointerDot->drawDot(at, down ? 22.0f : 26.0f, Color4F(1.0f, 0.86f, 0.1f, 1.0f));
-    s.pointerDot->drawDot(at, 8.0f, Color4F(1.0f, 1.0f, 1.0f, 1.0f));
+    // Use filled geometry rather than GL_POINTS: the Xbox Xenos bridge
+    // supports DrawNode triangles, while Cocos' point callback is GL-only.
+    s.pointerDot->drawSolidCircle(at, down ? 30.0f : 36.0f, 0.0f, 24,
+                                  Color4F(0.0f, 0.0f, 0.0f, 0.55f));
+    s.pointerDot->drawSolidCircle(at, down ? 22.0f : 26.0f, 0.0f, 24,
+                                  Color4F(1.0f, 0.86f, 0.1f, 1.0f));
+    s.pointerDot->drawSolidCircle(at, 8.0f, 0.0f, 24,
+                                  Color4F(1.0f, 1.0f, 1.0f, 1.0f));
 }
 
 // ---- actions ---------------------------------------------------------------------------------------------
