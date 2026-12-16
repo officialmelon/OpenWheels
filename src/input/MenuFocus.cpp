@@ -62,6 +62,7 @@ struct State
     Scene* scene = nullptr;
     RefPtr<Node> focus;
     RefPtr<Node> overlay;            // the Director's notification node
+    RefPtr<Node> pauseMenu;          // cached in-game pause layer; checked while a level is active
     DrawNode* glow = nullptr;
     DrawNode* pointerDot = nullptr;
     bool pointerMode = false;
@@ -705,6 +706,7 @@ void update(float dt, bool gameplayActive)
     {
         reset();
         s.scene = scene;
+        s.pauseMenu = nullptr;
         s.scanTimer = 0.0f;
     }
     if (pad::capturing())
@@ -714,13 +716,32 @@ void update(float dt, bool gameplayActive)
         if (s.glow) s.glow->clear();
         return;
     }
-    if (gameplayActive || !pad::anyConnected())
+    // Gameplay normally suppresses menu navigation, but the in-game PauseLayer
+    // is still a menu. Discover it periodically instead of returning before
+    // the scene scan; this keeps controller focus available on pause/settings
+    // overlays while avoiding a full scene traversal every frame.
+    s.scanTimer -= dt;
+    Scan scan;
+    bool scanReady = false;
+    if (gameplayActive && s.scanTimer <= 0.0f)
+    {
+        scan = scanScene(scene);
+        s.pauseMenu = scan.pause;
+        s.scanTimer = kScanEvery;
+        scanReady = true;
+    }
+    if (gameplayActive && (!s.pauseMenu || !s.pauseMenu->getParent() || !s.pauseMenu->isVisible()))
     {
         if (!s.wasGameplay || s.focus || s.selectDown) reset();
         s.wasGameplay = true;
         return;
     }
     s.wasGameplay = false;
+    if (!pad::anyConnected())
+    {
+        if (s.focus || s.selectDown) reset();
+        return;
+    }
 
     // Focus mode <-> free pointer (R3).
     if (pad::pressed(pad::kRS))
@@ -744,7 +765,6 @@ void update(float dt, bool gameplayActive)
     pad::rightStick(&rx, &ry);
     const bool scrolling = std::fabs(ry) > 0.3f || std::fabs(rx) > 0.3f;
 
-    s.scanTimer -= dt;
     const bool needScan = step >= 0 || select || backPressed || startPressed || page || scrolling || s.pointerMode ||
                           (padInUse && s.scanTimer <= 0.0f);
     if (!needScan)
@@ -763,8 +783,11 @@ void update(float dt, bool gameplayActive)
         if (s.selectDown && !qol::padActionHeld(qol::PadAction::MenuSelect)) releaseSelect();
         return;
     }
-    s.scanTimer = kScanEvery;
-    const Scan scan = scanScene(scene);
+    if (!scanReady)
+    {
+        s.scanTimer = kScanEvery;
+        scan = scanScene(scene);
+    }
 
     if (s.pointerMode)
     {
