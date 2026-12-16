@@ -1315,6 +1315,7 @@ def patch_render_targets(cocos: Path) -> None:
         '#include <cstring>\n'
         '#include "platform/xbox360/XboxRenderer.h"\n'
         '#include "xsdk/log.h"\n'
+        'extern "C" void xsdk_log_write(const char *format, ...);\n'
         '#endif\n',
         "Xbox RenderTexture renderer include",
     )
@@ -1992,7 +1993,7 @@ def main() -> None:
     parser.add_argument("--cocos", type=Path, required=True, help="Cocos2d-x 3.17.2 checkout")
     args = parser.parse_args()
     cocos = args.cocos.resolve()
-    marker = cocos / ".openwheels-xbox360-patched-v9"
+    marker = cocos / ".openwheels-xbox360-patched-v10"
     previous_markers = (
         cocos / ".openwheels-xbox360-patched-v1",
         cocos / ".openwheels-xbox360-patched-v2",
@@ -2002,6 +2003,7 @@ def main() -> None:
         cocos / ".openwheels-xbox360-patched-v6",
         cocos / ".openwheels-xbox360-patched-v7",
         cocos / ".openwheels-xbox360-patched-v8",
+        cocos / ".openwheels-xbox360-patched-v9",
     )
     if marker.is_file():
         print("Cocos XSDK/Xenos patch v9 already applied")
@@ -2055,7 +2057,7 @@ def main() -> None:
     patch_clipping_rectangle(cocos)
     patch_engine_platform(cocos)
     patch_network(cocos)
-    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v9\n", encoding="utf-8")
+    marker.write_text("Cocos2d-x 3.17.2 OpenWheels Xbox patch v10\n", encoding="utf-8")
     print("Applied XSDK/Xenos renderer, big-endian PNG and PVRv3, release-safe texture atlas upload/update diagnostics, packaged-font diagnostics, Cocos 2D camera, HTTP/TLS, engine platform, capability, view, director and audio patches")
 
 
