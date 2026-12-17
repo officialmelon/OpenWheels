@@ -3,15 +3,55 @@
 #include "IAPController.h"
 #include "PrivacyPolicyScene.h"
 #include "Settings.h"
+#if defined(OW_PLATFORM_XBOX360)
+#include "audio/include/AudioEngine.h"
+#endif
 #include "qol/QoL.h"  // QOL (PC addition)
 #include "qol/ColorFilter.h"
 #include "input/Gamepad.h"  // PAD (PC addition)
 #include "restored/Restored.h"  // RESTORED (PC addition)
 #include "net/NetLevels.h"  // NET (PC addition)
+#if defined(OW_PLATFORM_XBOX360)
+#include "platform/xbox360/XboxFileUtils.h"
+#include "platform/xbox360/XboxGLView.h"
+#include "platform/xbox360/XboxSaveStore.h"
+#endif
 
+#if defined(OW_PLATFORM_XBOX360)
+#include "network/HttpClient.h"
+#endif
 #include "sdkbox/PluginReview.h"
 
 USING_NS_CC;
+
+#if defined(OW_PLATFORM_XBOX360)
+namespace
+{
+// Menu headers and option rows use the same TTF face at 120 and 100 points.
+// Seed their printable glyphs before the first scene is rendered so opening
+// Options does not synchronously rasterize glyphs and upload atlas rows.
+void prewarmXboxMenuFontAtlas()
+{
+    static const char kMenuGlyphs[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+        "0123456789 .,!?;:'\\\"-_/()[]{}+*=<>%&@";
+    static const float kFontSizes[] = {100.0f, 120.0f};
+    for (float fontSize : kFontSizes)
+    {
+        Label* warmup = Label::createWithTTF(
+            kMenuGlyphs, "fonts/ClarendonLTStd-Bold.ttf", fontSize);
+        if (!warmup)
+        {
+            CCLOG("OpenWheels Xbox: menu font atlas prewarm failed at %.0f pt", fontSize);
+        }
+        else
+        {
+            CCLOG("OpenWheels Xbox: menu font atlas prewarmed at %.0f pt", fontSize);
+        }
+    }
+}
+} // namespace
+#endif
 
 // @0057ce04
 AppDelegate::AppDelegate()
@@ -22,6 +62,16 @@ AppDelegate::AppDelegate()
 AppDelegate::~AppDelegate()
 {
     net::stopLevelSharing();  // NET (PC addition): joins the network thread
+#if defined(OW_PLATFORM_XBOX360)
+    cocos2d::network::HttpClient::destroyInstance();
+    // Stop audio workers and voices while storage and FileUtils are still alive.
+    experimental::AudioEngine::end();
+    // UserDefault writes values synchronously here; destroy it and FileUtils
+    // while the save drive is still mounted. XAM unmount performs the package flush.
+    UserDefault::destroyInstance();
+    FileUtils::destroyInstance();
+    (void)openwheels::xbox360::storage::unmount();
+#endif
 }
 
 // @0057ce5c
@@ -35,11 +85,35 @@ void AppDelegate::initGLContextAttrs()
 // @0057cebc
 bool AppDelegate::applicationDidFinishLaunching()
 {
+#if defined(OW_PLATFORM_XBOX360)
+    // Prefer the title's XAM save package. If no storage device/profile is
+    // available, XboxSaveStore falls back to a title-local writable directory
+    // so the game can still launch with non-persistent settings.
+    if (!openwheels::xbox360::storage::mount())
+        CCLOG("OpenWheels Xbox: persistent save storage unavailable; continuing with fallback storage");
+    if (!openwheels::xbox360::platform::installFileUtils())
+    {
+        (void)openwheels::xbox360::storage::unmount();
+        return false;
+    }
+    // Keep HTTPS certificate and hostname verification enabled. The build
+    // ships Mozilla's public root bundle at the title asset root.
+    cocos2d::network::HttpClient::getInstance()->setSSLVerification(
+        "game:/assets/cacert.pem");
+    cocos2d::network::HttpClient::getInstance()->setTimeoutForConnect(20);
+    cocos2d::network::HttpClient::getInstance()->setTimeoutForRead(30);
+#endif
     auto director = Director::getInstance();
     auto glview = director->getOpenGLView();
     if (!glview)
     {
+#if defined(OW_PLATFORM_XBOX360)
+        glview = GLViewXSDK::create();
+#else
         glview = GLViewImpl::create("hwcpp");
+#endif
+        if (!glview)
+            return false;
         director->setOpenGLView(glview);
     }
 
@@ -99,6 +173,9 @@ bool AppDelegate::applicationDidFinishLaunching()
     qol::setAssetTier(resolutionDirectory);  // QOL (PC addition): generated/<tier>/ sheets
     restored::addSearchPaths(resolutionDirectory);  // RESTORED (PC addition): browser characters
     director->setContentScaleFactor(resolutionHeight / designResolutionSize.height);
+#if defined(OW_PLATFORM_XBOX360)
+    prewarmXboxMenuFontAtlas();
+#endif
 
     Settings::getInstance()->getIAPController()->init();
     // PC: sdkbox stub (no store rating prompt).

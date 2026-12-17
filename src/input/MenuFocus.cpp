@@ -3,7 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
+#if defined(OW_XBOX360)
+#include "xsdk/log.h"
+#endif
 
 #include "cocos2d.h"
 #include "extensions/GUI/CCScrollView/CCScrollView.h"
@@ -58,6 +62,7 @@ struct State
     Scene* scene = nullptr;
     RefPtr<Node> focus;
     RefPtr<Node> overlay;            // the Director's notification node
+    RefPtr<Node> pauseMenu;          // cached in-game pause layer; checked while a level is active
     DrawNode* glow = nullptr;
     DrawNode* pointerDot = nullptr;
     bool pointerMode = false;
@@ -345,11 +350,27 @@ void visit(Node* node, Rect clip, Node* modal, Node* scroller, Rect view, Scan& 
         if (rectClip->isClippingEnabled()) clip = intersect(clip, toWorld(node, rectClip->getClippingRegion()));
     }
 
-    // Children in draw order.
-    std::vector<Node*> children(node->getChildren().begin(), node->getChildren().end());
-    std::stable_sort(children.begin(), children.end(),
-                     [](Node* a, Node* b) { return a->getLocalZOrder() < b->getLocalZOrder(); });
-    for (Node* child : children) visit(child, clip, modal, scroller, view, scan, budget);
+    // Cocos normally keeps this vector sorted by local Z before drawing.
+    // Reuse it directly in the common case: copying and stable-sorting every
+    // node's children on each 5 Hz controller scan caused avoidable allocator
+    // churn in large gameplay scenes. A newly-mutated child list is sorted
+    // locally only when necessary, preserving the old draw-order behavior.
+    const auto& nodeChildren = node->getChildren();
+    const auto zOrderLess = [](Node* a, Node* b) {
+        return a->getLocalZOrder() < b->getLocalZOrder();
+    };
+    if (std::is_sorted(nodeChildren.begin(), nodeChildren.end(), zOrderLess))
+    {
+        for (Node* child : nodeChildren)
+            visit(child, clip, modal, scroller, view, scan, budget);
+    }
+    else
+    {
+        std::vector<Node*> children(nodeChildren.begin(), nodeChildren.end());
+        std::stable_sort(children.begin(), children.end(), zOrderLess);
+        for (Node* child : children)
+            visit(child, clip, modal, scroller, view, scan, budget);
+    }
 }
 
 bool inside(Node* node, Node* root)
@@ -457,15 +478,33 @@ void ensureOverlay()
 {
     State& s = st();
     Director* director = Director::getInstance();
-    if (s.overlay && director->getNotificationNode() == s.overlay.get()) return;
-    if (director->getNotificationNode() && !s.overlay) return;  // someone else's: leave it alone
+    if (s.overlay && (director->getNotificationNode() == s.overlay.get() || s.overlay->getParent()))
+        return;
+
     Node* root = Node::create();
+    if (!root)
+        return;
     s.glow = DrawNode::create();
-    root->addChild(s.glow);
     s.pointerDot = DrawNode::create();
+    if (!s.glow || !s.pointerDot)
+        return;
+    root->addChild(s.glow);
     root->addChild(s.pointerDot);
     s.overlay = root;
-    director->setNotificationNode(root);
+
+    // A title or platform layer may already own the Director notification
+    // node. Do not silently disable controller focus in that case: attach
+    // the overlay above the active scene instead. Scene transitions remove
+    // that child and the next update will attach a fresh overlay.
+    if (!director->getNotificationNode()) {
+        director->setNotificationNode(root);
+    } else if (Scene* scene = director->getRunningScene()) {
+        scene->addChild(root, std::numeric_limits<int>::max());
+    } else {
+        s.overlay = nullptr;
+        s.glow = nullptr;
+        s.pointerDot = nullptr;
+    }
 }
 
 void strokeRect(DrawNode* node, const Rect& r, float radius, const Color4F& colour)
@@ -482,6 +521,15 @@ void strokeRect(DrawNode* node, const Rect& r, float radius, const Color4F& colo
 void drawGlow(const Rect& rect)
 {
     State& s = st();
+#if defined(OW_XBOX360)
+    static unsigned int xboxFocusTraceCount = 0;
+    if (xboxFocusTraceCount++ < 24) {
+        xsdk_log_write("OpenWheels Xbox: drawing controller focus rect=%.1f,%.1f %.1fx%.1f attached=%u",
+                       rect.origin.x, rect.origin.y, rect.size.width, rect.size.height,
+                       static_cast<unsigned>(s.overlay && (s.overlay->getParent() ||
+                           Director::getInstance()->getNotificationNode() == s.overlay.get())));
+    }
+#endif
     s.glow->clear();
     const float pulse = 0.75f + 0.25f * std::sin(s.clock * 5.0f);
     const Rect r(rect.origin.x - 14.0f, rect.origin.y - 14.0f, rect.size.width + 28.0f, rect.size.height + 28.0f);
@@ -496,9 +544,14 @@ void drawPointer(const Vec2& at, bool down)
 {
     State& s = st();
     s.pointerDot->clear();
-    s.pointerDot->drawDot(at, down ? 30.0f : 36.0f, Color4F(0.0f, 0.0f, 0.0f, 0.55f));
-    s.pointerDot->drawDot(at, down ? 22.0f : 26.0f, Color4F(1.0f, 0.86f, 0.1f, 1.0f));
-    s.pointerDot->drawDot(at, 8.0f, Color4F(1.0f, 1.0f, 1.0f, 1.0f));
+    // Use filled geometry rather than GL_POINTS: the Xbox Xenos bridge
+    // supports DrawNode triangles, while Cocos' point callback is GL-only.
+    s.pointerDot->drawSolidCircle(at, down ? 30.0f : 36.0f, 0.0f, 24,
+                                  Color4F(0.0f, 0.0f, 0.0f, 0.55f));
+    s.pointerDot->drawSolidCircle(at, down ? 22.0f : 26.0f, 0.0f, 24,
+                                  Color4F(1.0f, 0.86f, 0.1f, 1.0f));
+    s.pointerDot->drawSolidCircle(at, 8.0f, 0.0f, 24,
+                                  Color4F(1.0f, 1.0f, 1.0f, 1.0f));
 }
 
 // ---- actions ---------------------------------------------------------------------------------------------
@@ -674,6 +727,7 @@ void update(float dt, bool gameplayActive)
     {
         reset();
         s.scene = scene;
+        s.pauseMenu = nullptr;
         s.scanTimer = 0.0f;
     }
     if (pad::capturing())
@@ -683,13 +737,32 @@ void update(float dt, bool gameplayActive)
         if (s.glow) s.glow->clear();
         return;
     }
-    if (gameplayActive || !pad::anyConnected())
+    // Gameplay normally suppresses menu navigation, but the in-game PauseLayer
+    // is still a menu. Discover it periodically instead of returning before
+    // the scene scan; this keeps controller focus available on pause/settings
+    // overlays while avoiding a full scene traversal every frame.
+    s.scanTimer -= dt;
+    Scan scan;
+    bool scanReady = false;
+    if (gameplayActive && s.scanTimer <= 0.0f)
+    {
+        scan = scanScene(scene);
+        s.pauseMenu = scan.pause;
+        s.scanTimer = kScanEvery;
+        scanReady = true;
+    }
+    if (gameplayActive && (!s.pauseMenu || !s.pauseMenu->getParent() || !s.pauseMenu->isVisible()))
     {
         if (!s.wasGameplay || s.focus || s.selectDown) reset();
         s.wasGameplay = true;
         return;
     }
     s.wasGameplay = false;
+    if (!pad::anyConnected())
+    {
+        if (s.focus || s.selectDown) reset();
+        return;
+    }
 
     // Focus mode <-> free pointer (R3).
     if (pad::pressed(pad::kRS))
@@ -713,7 +786,6 @@ void update(float dt, bool gameplayActive)
     pad::rightStick(&rx, &ry);
     const bool scrolling = std::fabs(ry) > 0.3f || std::fabs(rx) > 0.3f;
 
-    s.scanTimer -= dt;
     const bool needScan = step >= 0 || select || backPressed || startPressed || page || scrolling || s.pointerMode ||
                           (padInUse && s.scanTimer <= 0.0f);
     if (!needScan)
@@ -732,8 +804,11 @@ void update(float dt, bool gameplayActive)
         if (s.selectDown && !qol::padActionHeld(qol::PadAction::MenuSelect)) releaseSelect();
         return;
     }
-    s.scanTimer = kScanEvery;
-    const Scan scan = scanScene(scene);
+    if (!scanReady)
+    {
+        s.scanTimer = kScanEvery;
+        scan = scanScene(scene);
+    }
 
     if (s.pointerMode)
     {

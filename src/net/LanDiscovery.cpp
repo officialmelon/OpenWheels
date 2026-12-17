@@ -25,6 +25,10 @@
 #include <mutex>
 #include <random>
 #include <set>
+
+#if defined(OW_PLATFORM_XBOX360)
+#include "xsdk/kernel.h"
+#endif
 #include <sstream>
 
 #include "net/NetLoop.h"
@@ -62,11 +66,20 @@ std::string oneLine(std::string s) {
 }
 
 std::string randomId() {
+    uint64_t value = 0;
+#if defined(OW_PLATFORM_XBOX360)
+    // Do not depend on libstdc++'s std::random_device backend on Xenon. Its
+    // availability depends on how the cross toolchain configured entropy
+    // access. XSDK exposes the console kernel's cryptographic RNG directly.
+    XeCryptRandom(&value, static_cast<uint32_t>(sizeof(value)));
+#else
     std::random_device rd;
     std::mt19937_64 gen((static_cast<uint64_t>(rd()) << 32) ^ rd() ^
                         static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    value = gen();
+#endif
     char buf[17];
-    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(gen()));
+    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(value));
     return buf;
 }
 
@@ -170,10 +183,12 @@ private:
                 setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&on), sizeof(on));
                 setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof(on));
                 sockaddr_in a = makeAddress(0, kDiscoveryPort);
-                if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0) {
+                if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0 &&
+                    setNonBlocking(s)) {
+#if !defined(OW_PLATFORM_XBOX360)
                     int loop = 1;   // DWORD on Windows, int accepted on Linux
                     setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<const char*>(&loop), sizeof(loop));
-                    setNonBlocking(s);
+#endif
                     _shared = s;
                     _joined.clear();
                 } else {
@@ -187,18 +202,24 @@ private:
                 int on = 1;
                 setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof(on));
                 sockaddr_in a = makeAddress(0, 0);
-                bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a));
-                int loop = 1;   // DWORD on Windows, int accepted on Linux
-                setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<const char*>(&loop), sizeof(loop));
-                int ttl = 1;
-                setsockopt(s, IPPROTO_IP, IP_MULTICAST_TTL, reinterpret_cast<const char*>(&ttl), sizeof(ttl));
-                setNonBlocking(s);
-                _sender = s;
+                if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0 &&
+                    setNonBlocking(s)) {
+#if !defined(OW_PLATFORM_XBOX360)
+                    int loop = 1;   // DWORD on Windows, int accepted on Linux
+                    setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<const char*>(&loop), sizeof(loop));
+                    int ttl = 1;
+                    setsockopt(s, IPPROTO_IP, IP_MULTICAST_TTL, reinterpret_cast<const char*>(&ttl), sizeof(ttl));
+#endif
+                    _sender = s;
+                } else {
+                    closeSocket(s);
+                }
             }
         }
     }
 
     void joinGroups() {
+#if !defined(OW_PLATFORM_XBOX360)
         if (_shared == kInvalidSocket) return;
         std::vector<uint32_t> targets;
         targets.push_back(0);   // INADDR_ANY: the default interface
@@ -212,6 +233,7 @@ private:
             setsockopt(_shared, IPPROTO_IP, IP_ADD_MEMBERSHIP, reinterpret_cast<const char*>(&m), sizeof(m));
             _joined.insert(itf);   // failures (already joined, no multicast) are not retried
         }
+#endif
     }
 
     std::string packet(const char* type) const {
@@ -226,6 +248,8 @@ private:
             o << "dev=" << _device << "\n";
 #if defined(__ANDROID__)
             o << "plat=phone\n";
+#elif defined(OW_PLATFORM_XBOX360)
+            o << "plat=xbox\n";
 #else
             o << "plat=pc\n";
 #endif
@@ -246,6 +270,7 @@ private:
 
     void broadcast(const std::string& data) {
         if (_sender == kInvalidSocket) return;
+#if !defined(OW_PLATFORM_XBOX360)
         // multicast once per interface
         for (const Interface& i : _interfaces) {
             in_addr itf;
@@ -253,6 +278,7 @@ private:
             setsockopt(_sender, IPPROTO_IP, IP_MULTICAST_IF, reinterpret_cast<const char*>(&itf), sizeof(itf));
             sendTo(data, _group, kDiscoveryPort);
         }
+#endif
         // directed broadcasts, the limited broadcast, loopback
         std::set<uint32_t> sent;
         for (const Interface& i : _interfaces) {
@@ -315,7 +341,10 @@ private:
         p.id = id;
         p.name = kv["name"].empty() ? kv["dev"] : kv["name"];
         p.device = kv["dev"];
-        p.platform = kv["plat"] == "phone" ? "phone" : "pc";
+        const std::string& platform = kv["plat"];
+        p.platform = platform == "phone" ? "phone"
+            : platform == "xbox" ? "xbox"
+            : "pc";
         p.port = static_cast<uint16_t>(port);
         p.services.clear();
         std::istringstream svc(kv["svc"]);
@@ -384,7 +413,17 @@ void LanDiscovery::announce(const std::string& name, const std::string& device, 
 }
 
 void LanDiscovery::stop() {
-    _worker->stopAnnouncing();
+    if (_worker)
+        _worker->stopAnnouncing();
+}
+
+void LanDiscovery::shutdown() {
+    // Mark the worker finished, then join NetLoop before releasing the final
+    // shared_ptr. Its destructor closes sockets only after select() has exited.
+    if (_worker)
+        _worker->finish();
+    NetLoop::instance()->shutdown();
+    _worker.reset();
 }
 
 int LanDiscovery::addObserver(PeersCallback callback) {

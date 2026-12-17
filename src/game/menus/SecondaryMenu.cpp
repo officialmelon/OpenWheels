@@ -60,6 +60,27 @@ void SecondaryMenu::addHeader()
     Vec2 origin = Director::getInstance()->getVisibleOrigin();
 
     _headerLabel = Label::createWithTTF(_title, "fonts/ClarendonLTStd-Bold.ttf", (float)_headerFontSize);
+    if (!_headerLabel)
+    {
+        cocos2d::log("SecondaryMenu: bold TTF unavailable for '%s'; trying regular Clarendon",
+                     _title.c_str());
+        _headerLabel = Label::createWithTTF(_title, "fonts/ClarendonLTStd.ttf", (float)_headerFontSize);
+    }
+    if (!_headerLabel)
+    {
+        cocos2d::log("SecondaryMenu: Clarendon unavailable for '%s'; trying Arial Bold", _title.c_str());
+        _headerLabel = Label::createWithTTF(_title, "fonts/Arial Bold.ttf", (float)_headerFontSize);
+    }
+    if (!_headerLabel)
+    {
+        cocos2d::log("SecondaryMenu: Arial Bold unavailable for '%s'; trying Arial", _title.c_str());
+        _headerLabel = Label::createWithTTF(_title, "fonts/Arial.ttf", (float)_headerFontSize);
+    }
+    if (!_headerLabel)
+    {
+        cocos2d::log("SecondaryMenu: all Clarendon and Arial fonts failed for '%s'", _title.c_str());
+        return;
+    }
     _headerLabel->setAlignment(TextHAlignment::CENTER);
     _headerLabel->setColor(globals::colors::blue);
     _headerLabel->setAnchorPoint(Vec2(0.5f, 1.0f));

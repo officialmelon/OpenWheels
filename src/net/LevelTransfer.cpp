@@ -1,5 +1,8 @@
 // NET (PC addition): level transfer between nearby players, see LevelTransfer.h.
 #include "net/LevelTransfer.h"
+#if defined(OW_PLATFORM_XBOX360)
+#include "xsdk/log.h"
+#endif
 
 #include <algorithm>
 #include <cstdlib>
@@ -179,7 +182,18 @@ void LevelTransfer::start() {
                                [this](const std::shared_ptr<Channel>& channel) { accept(channel); });
     if (_listener) {
         log("net: listening for levels on TCP %u", static_cast<unsigned>(_listener->port()));
-        LanDiscovery::getInstance()->announce(playerName(), deviceName(), _listener->port(), {kLevelsService, race::kRaceService});  // NET: + ghost race
+#if defined(OW_PLATFORM_XBOX360)
+        xsdk_log_write("OpenWheelsXbox: creating LAN discovery instance");
+#endif
+        LanDiscovery* discovery = LanDiscovery::getInstance();
+#if defined(OW_PLATFORM_XBOX360)
+        xsdk_log_write("OpenWheelsXbox: LAN discovery instance constructed");
+#endif
+        discovery->announce(playerName(), deviceName(), _listener->port(),
+                            {kLevelsService, race::kRaceService});  // NET: + ghost race
+#if defined(OW_PLATFORM_XBOX360)
+        xsdk_log_write("OpenWheelsXbox: LAN discovery announce returned");
+#endif
     } else {
         log("net: no free TCP port in %u..%u, receiving levels is off", static_cast<unsigned>(kTransferPort),
             static_cast<unsigned>(kTransferPort + kTransferPortCount - 1));
@@ -190,9 +204,30 @@ void LevelTransfer::start() {
 
 void LevelTransfer::shutdown() {
     if (!_started) return;
-    if (_listener) _listener->close();
-    LanDiscovery::getInstance()->stop();
-    NetLoop::instance()->shutdown();
+    _started = false;
+
+    // Both callbacks are scheduler-owned and their targets are process-lived
+    // singletons. Unschedule them before the Xbox application destroys Director.
+    if (auto director = Director::getInstance()) {
+        if (auto scheduler = director->getScheduler())
+            scheduler->unscheduleAllForTarget(this);
+    }
+
+    if (_listener) {
+        _listener->close();
+        _listener.reset();
+    }
+
+    // Drop callbacks and channel ownership before stopping the worker. The
+    // NetLoop then releases its own pollable references and closes sockets.
+    for (auto& entry : _incoming)
+        entry.second->channel->clearHandler();
+    for (auto& entry : _outgoing)
+        entry.second->channel->clearHandler();
+    _incoming.clear();
+    _outgoing.clear();
+
+    LanDiscovery::getInstance()->shutdown();
 }
 
 uint16_t LevelTransfer::port() const {

@@ -28,11 +28,30 @@ namespace {
 
 #ifdef _WIN32
 using SockLen = int;
-const int kSendFlags = 0;
 #else
 using SockLen = socklen_t;
-const int kSendFlags = MSG_NOSIGNAL;
 #endif
+
+#if defined(MSG_NOSIGNAL)
+const int kSendFlags = MSG_NOSIGNAL;
+#else
+// XSDK's POSIX-shaped socket API forwards send flags to XAM/Winsock. XAM
+// reports send failures through the socket error API and does not raise
+// POSIX SIGPIPE, so zero is the correct flags value there. BSD-style POSIX
+// stacks without MSG_NOSIGNAL are protected per socket below.
+const int kSendFlags = 0;
+#endif
+
+void suppressSigPipe(SocketHandle socket) {
+#if defined(SO_NOSIGPIPE)
+    int on = 1;
+    (void)setsockopt(
+        socket, SOL_SOCKET, SO_NOSIGPIPE,
+        reinterpret_cast<const char*>(&on), sizeof(on));
+#else
+    (void)socket;
+#endif
+}
 
 sockaddr_in makeAddress(uint32_t ip, uint16_t port) {
     sockaddr_in a;
@@ -91,8 +110,12 @@ std::shared_ptr<Channel> Channel::connect(uint32_t ip, uint16_t port, double con
             SocketHandle s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
             if (s == kInvalidSocket) {
                 channel->fail(lastErrorText());
+            } else if (!setNonBlocking(s)) {
+                const std::string error = lastErrorText();
+                closeSocket(s);
+                channel->fail("could not make socket nonblocking (" + error + ")");
             } else {
-                setNonBlocking(s);
+                suppressSigPipe(s);
                 setNoDelay(s);
                 sockaddr_in a = makeAddress(ip, port);
                 channel->_socket = s;
@@ -316,6 +339,7 @@ std::shared_ptr<Listener> Listener::open(uint16_t firstPort, int tries, AcceptCa
         const uint16_t port = static_cast<uint16_t>(firstPort + i);
         SocketHandle s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         if (s == kInvalidSocket) return nullptr;
+        suppressSigPipe(s);
 #ifdef _WIN32
         // Without this a second instance could bind the same port (SO_REUSEADDR semantics).
         BOOL exclusive = TRUE;
@@ -329,7 +353,10 @@ std::shared_ptr<Listener> Listener::open(uint16_t firstPort, int tries, AcceptCa
             closeSocket(s);
             continue;
         }
-        setNonBlocking(s);
+        if (!setNonBlocking(s)) {
+            closeSocket(s);
+            continue;
+        }
         std::shared_ptr<Listener> listener(new Listener());
         listener->_socket = s;
         listener->_port = port;
@@ -367,7 +394,11 @@ void Listener::process(double now) {
         SockLen len = sizeof(a);
         SocketHandle s = accept(_socket, reinterpret_cast<sockaddr*>(&a), &len);
         if (s == kInvalidSocket) break;
-        setNonBlocking(s);
+        if (!setNonBlocking(s)) {
+            closeSocket(s);
+            continue;
+        }
+        suppressSigPipe(s);
         setNoDelay(s);
         std::shared_ptr<Channel> channel(new Channel());
         channel->_socket = s;

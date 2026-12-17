@@ -2,12 +2,14 @@
 // (degree 31, separation 3). See BionicRand.h.
 #if !defined(__ANDROID__)
 #include <cstdint>
+#include <mutex>
 
 namespace {
 
 const int kDeg = 31;
 const int kSep = 3;
 
+std::mutex g_mutex;
 uint32_t g_state[kDeg];
 int g_front = kSep;  // fptr index
 int g_rear = 0;      // rptr index
@@ -45,9 +47,13 @@ void seed(uint32_t x) {
 
 }  // namespace
 
-extern "C" void ow_bionic_srand(unsigned int s) { seed(s); }
+extern "C" void ow_bionic_srand(unsigned int s) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    seed(s);
+}
 
 extern "C" int ow_bionic_rand(void) {
+    std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_seeded) seed(1);  // libc's built-in table is the srandom(1) state
     return next();
 }

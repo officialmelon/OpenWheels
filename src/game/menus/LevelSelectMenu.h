@@ -15,7 +15,7 @@ class PageControl;
 class PerspectiveCharacters;
 
 // The chapter / level picker that MainMenu slides in over its main buttons. Chapters are laid out
-// horizontally (one visible-width page each) inside a ClippingNode; _index is the fractional
+// horizontally (one visible-width page each) inside a rectangular scissor clip; _index is the fractional
 // scroll position, driven by swipes, the page dots and the chapter-completion animation (check
 // marks pop, a "stamp" slams onto the foremost character portrait, the screen shakes, then the
 // next chapter is shown).
@@ -87,7 +87,7 @@ protected:
     HWWindow* _levelLockedWindow;                      // +0x310  "This level is locked."
     HWWindow* _levelsUnlockedWindow{};                   // +0x318  "Hooray!"; not initialised by the constructor
     MainMenu* _mainMenu;                               // +0x320
-    cocos2d::ClippingNode* _clippingNode;              // +0x328  stencil = visible rect
+    cocos2d::ClippingRectangleNode* _clippingNode;     // +0x328  native scissor = visible rect
     cocos2d::Node* _namesHolder;                       // +0x330  chapter titles; scrolls at 1.5x
     cocos2d::Node* _commentsHolder;                    // +0x338  chapter comments; scrolls at 2x
     // iOS in-app purchase holder: scrolled at 2.5x in update() when non-null, never created.

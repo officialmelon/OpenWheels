@@ -318,7 +318,14 @@ void Settings::updateSelectedCharacterData(int characterIndex, int characterId)
     }
     else
     {
-        _selectedCharacterData = characters[characterIndex].asValueMap();
+        if (characterIndex < 0 || static_cast<size_t>(characterIndex) >= characters.size())
+        {
+            cocos2d::log("Settings: character index %d is outside the %lu-entry character table",
+                         characterIndex, static_cast<unsigned long>(characters.size()));
+            _selectedCharacterData.clear();
+            return;
+        }
+        _selectedCharacterData = characters[static_cast<size_t>(characterIndex)].asValueMap();
     }
 }
 
@@ -451,12 +458,16 @@ ValueMap Settings::getLevelData(int chapter, int level)
         return ValueMap();
     }
     ValueVector levels = chapterData["levels"].asValueVector();
-    // The level index is not range checked (only for an empty list).
-    if (levels.empty() || levels[level].getType() == Value::Type::NONE)
+    if (level < 0 || static_cast<size_t>(level) >= levels.size())
     {
+        cocos2d::log("Settings: level index %d is outside chapter %d's %lu-entry level table",
+                     level, chapter, static_cast<unsigned long>(levels.size()));
         return ValueMap();
     }
-    return levels[level].asValueMap();
+    const Value& levelData = levels[static_cast<size_t>(level)];
+    if (levelData.getType() != Value::Type::MAP)
+        return ValueMap();
+    return levelData.asValueMap();
 }
 
 // @00611e88
@@ -626,7 +637,17 @@ HWWindow* Settings::createWindow(HWWindowAppearance appearance, HWWindowDelegate
                                  bool addMascot)
 {
     Scene* runningScene = Director::getInstance()->getRunningScene();
+    if (runningScene == nullptr)
+    {
+        cocos2d::log("Settings: cannot create modal window without a running scene");
+        return nullptr;
+    }
     HWWindow* window = HWWindow::create(appearance, delegate, addCloseBtn, addMascot);
+    if (window == nullptr)
+    {
+        cocos2d::log("Settings: failed to allocate modal window");
+        return nullptr;
+    }
     runningScene->addChild(window, globals::ui::alertWindowDepth);
     return window;
 }

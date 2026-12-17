@@ -5,11 +5,15 @@
 * [FEATURES.md](FEATURES.md) — the feature tour with screenshots, and the default controls.
 * [BUILDING.md](BUILDING.md) — building from source on every platform, the game files you need,
   command-line options, and the project layout.
+* [XBOX360.md](XBOX360.md) — experimental Xbox 360 platform support: XSDK/Xenos build, console
+  adapters, asset staging, XEX outputs and validation limits.
+* [XENIA-CANARY.md](XENIA-CANARY.md) — Xenia Canary CI diagnostics, virtual display/audio capture,
+  and the optional local stdio MCP controller.
 
 ## Overview and reconstruction
 
 * [RECONSTRUCTION.md](RECONSTRUCTION.md) — the reconstruction handbook: ground rules for
-  `src/game/`, the reverse-engineering tools and their inputs, reading Ghidra's arm64 output,
+  src/game/, the reverse-engineering tools and their inputs, reading Ghidra's arm64 output,
   source layout, shared facts, and the markers for code outside the 1:1 reconstruction.
 * [MODULES.md](MODULES.md) — how the game classes were split into modules M1-M10, and the arm64
   layouts of the shared base classes.

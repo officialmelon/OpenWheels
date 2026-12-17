@@ -24,6 +24,12 @@ Sprite* MenuHelper::addBg(Node* parent, int zOrder)
     Texture2D::setDefaultAlphaPixelFormat(Texture2D::PixelFormat::RGBA8888);
 
     Sprite* bg = Sprite::create("menus/menu_main_bg.png");
+    if (bg == nullptr || parent == nullptr)
+    {
+        cocos2d::log("MenuHelper: failed to load menus/menu_main_bg.png");
+        Texture2D::setDefaultAlphaPixelFormat(previousFormat);
+        return nullptr;
+    }
     bg->setAnchorPoint(Vec2(0.0f, 0.0f));
     bg->setScale(visibleSize.width / bg->getTextureRect().size.width,
                  visibleSize.height / bg->getTextureRect().size.height);

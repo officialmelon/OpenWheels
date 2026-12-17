@@ -37,7 +37,21 @@ std::map<std::string, BuildingTexture>& textures()
 }
 
 // Texture points per Flash px inside the render texture.
-float texScale() { return kTexZoom / Director::getInstance()->getContentScaleFactor(); }
+float texScale()
+{
+    const float contentScale = Director::getInstance()->getContentScaleFactor();
+    const float requested = kTexZoom / contentScale;
+#if defined(OW_PLATFORM_XBOX360)
+    // RenderTexture applies contentScale a second time when allocating its
+    // pixels. Cap the final physical texture density (not the point-space
+    // scale) so the largest 600x330 building bitmap fits alongside the
+    // 1280x720 presentation surface in Xenos eDRAM. Sprite scale is inverse
+    // to this factor, so final world-space dimensions remain unchanged.
+    return std::min(requested, 0.95f / contentScale);
+#else
+    return requested;
+#endif
+}
 
 // Adds a Flash symbol render to the texture at Flash (x, y) (y down; the texture is built upside
 // down so that its first row is the Flash top row, which is how sprites sample it).

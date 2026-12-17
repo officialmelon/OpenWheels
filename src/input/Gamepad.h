@@ -88,6 +88,8 @@ void setRumbleOutput(std::function<void(float strength, float seconds)> rumble);
 void install();
 // Polls the provider and computes this frame's held inputs and edges; ends finished rumbles.
 void update(float dt);
+// Stops any active haptics; call before platform teardown.
+void stopRumble();
 
 // Connected controllers, by name (empty when none).
 std::vector<std::string> connectedNames();

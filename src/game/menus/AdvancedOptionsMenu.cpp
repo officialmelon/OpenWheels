@@ -91,8 +91,17 @@ void AdvancedOptionsMenu::addContent()
                                             OptionActionToggleSendFeedback);
     _goreItem = createMenuItemLabel(getLabelString(OptionActionToggleGore), OptionActionToggleGore);
 
-    _menu = Menu::create(_overrideSpecialPositionItem, _adjustForNotchItem, _userScaleItem, _goreItem,
-                         _sendFeedbackItem, _resetLevelProgressItem, nullptr);
+    // A null TTF-backed row must not truncate the remaining varargs.
+    _menu = Menu::create();
+    if (_menu)
+    {
+        if (_overrideSpecialPositionItem) _menu->addChild(_overrideSpecialPositionItem);
+        if (_adjustForNotchItem) _menu->addChild(_adjustForNotchItem);
+        if (_userScaleItem) _menu->addChild(_userScaleItem);
+        if (_goreItem) _menu->addChild(_goreItem);
+        if (_sendFeedbackItem) _menu->addChild(_sendFeedbackItem);
+        if (_resetLevelProgressItem) _menu->addChild(_resetLevelProgressItem);
+    }
     // EDITOR (iOS port): iOS AdvancedOptions "IMPORT LEVELS" (importLevelsBtnPressed) - imports the
     // level files of the user-level drop folder. Only with the iOS bundle (editor UI art/text).
     if (openwheels::hasIOSBundle())
@@ -101,12 +110,18 @@ void AdvancedOptionsMenu::addContent()
                                                 CC_CALLBACK_1(AdvancedOptionsMenu::menuItemPressed, this),
                                                 OptionsMenuItemAppearanceDefault));
     }
-    _menu->alignItemsVerticallyWithPadding(_menuItemPadding);
-    _menu->setPosition(Vec2(visibleSize.width * 0.5f, visibleSize.height * 0.5f + 37.5f));
+    if (_menu)
+    {
+        _menu->alignItemsVerticallyWithPadding(_menuItemPadding);
+        _menu->setPosition(Vec2(visibleSize.width * 0.5f, visibleSize.height * 0.5f + 37.5f));
 
-    // "reset level progress" sits a little further down than the other rows.
-    const Vec2& position = _resetLevelProgressItem->getPosition();
-    _resetLevelProgressItem->setPosition(Vec2(position.x, position.y + -75.0f));
+        // "reset level progress" sits a little further down than the other rows.
+        if (_resetLevelProgressItem)
+        {
+            const Vec2 position = _resetLevelProgressItem->getPosition();
+            _resetLevelProgressItem->setPosition(Vec2(position.x, position.y - 75.0f));
+        }
+    }
 
     addChild(_menu, 100);
 }

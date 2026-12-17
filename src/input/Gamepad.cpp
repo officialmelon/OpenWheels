@@ -63,6 +63,15 @@ bool contains(const std::vector<int>& sorted, int code)
 void setPoll(std::function<void(std::vector<State>&)> poll) { pollFn() = std::move(poll); }
 void setRumbleOutput(std::function<void(float, float)> rumble) { rumbleFn() = std::move(rumble); }
 
+void stopRumble()
+{
+    Core& c = core();
+    c.rumbleEnd = -1.0f;
+    c.rumbleStrength = 0.0f;
+    if (rumbleFn())
+        rumbleFn()(0.0f, 0.0f);
+}
+
 void update(float dt)
 {
     Core& c = core();

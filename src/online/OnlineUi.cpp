@@ -9,7 +9,7 @@
 #include "restored/Restored.h"
 #include "platform/CCImage.h"
 
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+#if !defined(OW_XBOX360) && (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 #include "platform/desktop/CCGLViewImpl-desktop.h"
 #endif
 
@@ -880,6 +880,9 @@ void SearchField::insertText(const char* text, size_t len) {
     // the owner). The search already runs as you type, so it just closes the keyboard.
     if (in.find('\n') != std::string::npos) {
         if (GLView* view = Director::getInstance()->getOpenGLView()) view->setIMEKeyboardState(false);
+#if defined(OW_XBOX360)
+        detachWithIME();
+#endif
     }
     in.erase(std::remove_if(in.begin(), in.end(), [](char c) { return c == '\n' || c == '\r' || c == '\t'; }),
              in.end());
@@ -904,7 +907,7 @@ void SearchField::deleteBackward() {
 }
 
 void SearchField::paste() {
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+#if !defined(OW_XBOX360) && (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     auto* view = dynamic_cast<GLViewImpl*>(Director::getInstance()->getOpenGLView());
     if (!view) return;
     const char* clip = glfwGetClipboardString(view->getWindow());

@@ -61,6 +61,30 @@ install_engine() {
     trap - EXIT
 }
 
+fetch_xbox_dependency() {
+    local name="$1" repository="$2" tag="$3"
+    local destination="$thirdparty/xbox360-deps/$name"
+    if [ -f "$destination/CMakeLists.txt" ]; then
+        step "Xbox dependency ready: $name"
+        return
+    fi
+    rm -rf "$destination"
+    mkdir -p "$(dirname "$destination")"
+    step "fetching Xbox source dependency $repository@$tag"
+    GIT_LFS_SKIP_SMUDGE=1 git clone --quiet --depth 1 --branch "$tag" \
+        "https://github.com/$repository" "$destination"
+    rm -rf "$destination/.git"
+}
+
+fetch_xbox_dependencies() {
+    # These are built with the XSDK PowerPC compiler. Do not use the Cocos
+    # v3-deps desktop/ARM prebuilts for a Generic/PowerPC console target.
+    fetch_xbox_dependency freetype freetype/freetype VER-2-13-3
+    fetch_xbox_dependency zlib madler/zlib v1.3.1
+    fetch_xbox_dependency libpng pnggroup/libpng v1.6.43
+    fetch_xbox_dependency libjpeg-turbo libjpeg-turbo/libjpeg-turbo 2.1.5.1
+}
+
 install_patches() {
     shopt -s nullglob
     local patches=("$thirdparty"/patches/*.patch)
@@ -94,6 +118,7 @@ if [ -e "$engine" ]; then
 fi
 [ -e "$engine" ] || install_engine
 install_patches
+fetch_xbox_dependencies
 
 if [ ! -f "$engine/cocos/cocos2d.h" ] || [ ! -d "$engine/external/Box2D/prebuilt" ]; then
     echo "engine setup incomplete: $engine" >&2

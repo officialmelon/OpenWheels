@@ -12,7 +12,7 @@
 //   id=<16 hex digits>      random per process (two instances on one PC differ)
 //   name=<player name>      editable, UserDefault "net_player_name"
 //   dev=<device name>       computer name / phone model
-//   plat=pc | phone         for the device icon
+//   plat=pc | phone | xbox  for the device icon
 //   port=<tcp port>         the instance's Listener port
 //   svc=levels[,ghost...]   services offered
 // Values are single-line (newlines are replaced by spaces).
@@ -62,7 +62,9 @@ public:
     // Starts announcing (and answering queries). Calling again updates the announced info.
     void announce(const std::string& name, const std::string& device, uint16_t tcpPort,
                   const std::vector<std::string>& services);
-    void stop();
+    void stop(); // Stops announcements but keeps browsing active.
+    // Stops the worker and releases its sockets after NetLoop has joined.
+    void shutdown();
     const std::string& instanceId() const;
 
     // Browsing: while at least one observer exists, beacons are collected and `callback` runs on

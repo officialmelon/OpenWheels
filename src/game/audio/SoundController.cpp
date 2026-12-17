@@ -76,7 +76,19 @@ int SoundController::playBackgroundMusic(std::string name)
     {
         name = "SuperPretzel";
     }
-    _musicId = AudioEngine::play2d(name + ".mp3", false, 1.0f);
+#if defined(OW_PLATFORM_XBOX360)
+    // The Xbox audio backend decodes Ogg Vorbis only. Staging converts the
+    // original soundtrack to a same-stem .ogg under the sounds search path.
+    const std::string musicPath = name + ".ogg";
+#else
+    const std::string musicPath = name + ".mp3";
+#endif
+    _musicId = AudioEngine::play2d(musicPath, false, 1.0f);
+    if (_musicId == -1)
+    {
+        cocos2d::log("SoundController: failed to start background music '%s'", musicPath.c_str());
+        return -1;
+    }
     AudioEngine::setVolume(_musicId, _masterVolume * _themeMusicSoundLimiter * qol::musicVolume());  // QOL (PC addition): music slider
     return _musicId;
 }

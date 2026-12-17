@@ -135,7 +135,7 @@ file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS
      ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/ios/*.m
      ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/mac/*.mm
      )
-foreach(platform_dir android ios mac linux win32 desktop unix winrt tizen emscripten)
+foreach(platform_dir android ios mac linux win32 desktop unix winrt tizen emscripten xbox360)
     list(FIND OW_PLATFORM_DIRS ${platform_dir} ow_platform_index)
     if(ow_platform_index EQUAL -1)
         list(FILTER GAME_SOURCES EXCLUDE REGEX "/src/platform/${platform_dir}/")

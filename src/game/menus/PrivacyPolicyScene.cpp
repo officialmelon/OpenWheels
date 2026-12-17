@@ -15,7 +15,18 @@ static const std::string kPrivacyPolicyURL = "http://totaljerkface.com/mobile_te
 Scene* PrivacyPolicyScene::createScene()
 {
     Scene* scene = Scene::create();
-    scene->addChild(PrivacyPolicyScene::create());
+    if (scene == nullptr)
+    {
+        cocos2d::log("PrivacyPolicyScene: failed to create scene");
+        return nullptr;
+    }
+    PrivacyPolicyScene* layer = PrivacyPolicyScene::create();
+    if (layer == nullptr)
+    {
+        cocos2d::log("PrivacyPolicyScene: failed to create scene layer");
+        return nullptr;
+    }
+    scene->addChild(layer);
     return scene;
 }
 
@@ -33,8 +44,15 @@ PrivacyPolicyScene::~PrivacyPolicyScene()
 bool PrivacyPolicyScene::init()
 {
     // The result of Layer::init() is ignored.
-    Layer::init();
-    addChild(LayerColor::create(Color4B::BLACK));
+    if (!Layer::init())
+        return false;
+    LayerColor* background = LayerColor::create(Color4B::BLACK);
+    if (background == nullptr)
+    {
+        cocos2d::log("PrivacyPolicyScene: failed to create background layer");
+        return false;
+    }
+    addChild(background);
     return true;
 }
 
@@ -43,19 +61,34 @@ void PrivacyPolicyScene::onEnterTransitionDidFinish()
 {
     Node::onEnterTransitionDidFinish();
 
-    bool termsAccepted = UserDefault::getInstance()->getBoolForKey("terms_of_use_accepted");
+    const bool termsAccepted = UserDefault::getInstance()->getBoolForKey("terms_of_use_accepted");
+    cocos2d::log("PrivacyPolicyScene: first scene entered (terms accepted: %d)", termsAccepted ? 1 : 0);
     Settings* settings = Settings::getInstance();
     if (!termsAccepted)
     {
+        cocos2d::log("PrivacyPolicyScene: creating privacy window");
         HWWindow* window = settings->createWindow(HWWindowAppearanceAlert, this, false, false);
+        if (window == nullptr)
+        {
+            cocos2d::log("PrivacyPolicyScene: window allocation failed");
+            return;
+        }
         window->setDismissUponButtonPress(false);
         window->showPrivacyPolicyMessage();
+        cocos2d::log("PrivacyPolicyScene: privacy window setup returned");
     }
     else
     {
+        cocos2d::log("PrivacyPolicyScene: terms accepted; creating main menu scene");
         settings->getAdController()->init();
+        Scene* mainMenu = MainMenu::createScene(MenuModeMain, nullptr);
+        if (mainMenu == nullptr)
+        {
+            cocos2d::log("PrivacyPolicyScene: main menu scene creation failed");
+            return;
+        }
         Director::getInstance()->replaceScene(TransitionFade::create(
-            globals::ui::menuFadeTime, MainMenu::createScene(MenuModeMain, nullptr), Color3B(0, 0, 0)));
+            globals::ui::menuFadeTime, mainMenu, Color3B(0, 0, 0)));
     }
 }
 
@@ -79,6 +112,12 @@ Sprite* PrivacyPolicyScene::addFillBGWithFile(std::string file)
 
     Texture2D::setDefaultAlphaPixelFormat(Texture2D::PixelFormat::RGBA8888);
     Sprite* sprite = Sprite::create(file);
+    if (sprite == nullptr)
+    {
+        cocos2d::log("PrivacyPolicyScene: failed to load background texture %s", file.c_str());
+        Texture2D::setDefaultAlphaPixelFormat(Texture2D::PixelFormat::RGBA4444);
+        return nullptr;
+    }
     sprite->setScaleX(winSize.width / sprite->getTextureRect().size.width);
     sprite->setScaleY(winSize.height / sprite->getTextureRect().size.height);
     sprite->setPosition(winSize.width * 0.5f, winSize.height * 0.5f);

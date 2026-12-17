@@ -64,9 +64,33 @@ void NetLoop::pump() {
 
 void NetLoop::shutdown() {
     if (!_running.exchange(false)) return;
+
+    // This callback targets the NetLoop singleton, which intentionally lives
+    // until process exit. Remove it while Director/Scheduler still exist.
+    if (auto director = cocos2d::Director::getInstance()) {
+        if (auto scheduler = director->getScheduler())
+            scheduler->unscheduleAllForTarget(this);
+    }
+
     if (_thread.joinable()) _thread.join();
-    std::lock_guard<std::mutex> lock(_postMutex);
-    _posted.clear();
+
+    // The worker is stopped, so no thread can access these ownership lists.
+    // Releasing them here closes any listener/channel sockets before XAM
+    // storage is unmounted and the process tears down.
+    std::vector<std::shared_ptr<Pollable>> pollables;
+    std::vector<std::shared_ptr<Pollable>> added;
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        pollables.swap(_pollables);
+        added.swap(_added);
+    }
+    // Let pollable destructors close their sockets without holding _mutex.
+    pollables.clear();
+    added.clear();
+    {
+        std::lock_guard<std::mutex> lock(_postMutex);
+        _posted.clear();
+    }
 }
 
 void NetLoop::run() {
