@@ -1,15 +1,7 @@
 #pragma once
-#include <cstddef>
 #include <cstdint>
 namespace openwheels { namespace xbox360 { namespace renderer {
 struct SolidVertex { float x, y, r, g, b, a; };
-
-// Matches Cocos2d-x V3F_C4B_T2F exactly. The Xbox vertex-fetch layout reads
-// position.xy, normalized RGBA8, and UV directly from this 24-byte stream.
-struct CocosVertex { float x, y, z; uint8_t r, g, b, a; float u, v; };
-static_assert(sizeof(CocosVertex) == 24, "Cocos vertex must remain 24 bytes");
-static_assert(offsetof(CocosVertex, r) == 12, "Cocos colour offset changed");
-static_assert(offsetof(CocosVertex, u) == 16, "Cocos UV offset changed");
 struct TexturedVertex { float x, y, r, g, b, a, u, v; };
 typedef uint32_t TextureId;
 constexpr TextureId kInvalidTexture = 0;
@@ -65,16 +57,6 @@ bool drawTexturedTriangles(TextureId texture, const TexturedVertex* vertices, ui
 bool drawIndexedTexturedTriangles(
     TextureId texture,
     const TexturedVertex* vertices,
-    uint32_t vertexCount,
-    const uint16_t* indices,
-    uint32_t indexCount);
-
-// Indexed Cocos batches keep their native packed RGBA8 vertex stream. Xenos'
-// UBYTE4N fetch normalizes colour bytes in hardware, avoiding a CPU float
-// conversion and temporary 32-byte-per-vertex array.
-bool drawIndexedCocosTriangles(
-    TextureId texture,
-    const CocosVertex* vertices,
     uint32_t vertexCount,
     const uint16_t* indices,
     uint32_t indexCount);
