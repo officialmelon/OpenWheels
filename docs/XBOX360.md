@@ -7,8 +7,9 @@ platform-support work, not a claim that the full game has been verified as playa
 
 ## Current build and validation
 
-Current source revision: 71538b48313953ea4036cef8677c42026c0a00cc on
-port/xbox360-xsdk-bootstrap.
+Validation note: the CI results below were produced for the earlier port branch before the
+follow-up rollback described in this PR. They document the toolchain and packaging path, but do
+not verify this cleaned-up revision; CI should be rerun against the new branch.
 
 - [CI run 49826434903](https://github.com/radmanplays/OpenWheels/actions/runs/49826434903) passed
   the unit tests, Xbox asset-staging tests, headless game build and smoke tests.
@@ -52,16 +53,13 @@ Expected outputs:
   zlib, libpng, libjpeg-turbo, SDL3-Xenon, FAudio-Xenon, XSDK libcurl and Mbed TLS.
 - **Rendering:** Xenos triangle-list rendering, indexed Cocos batches, RGBA textures, texture
   filtering/address modes, UV sampling, MVP constants, supported blend factors, scissor mapping,
-  GPU fences and a constrained offscreen colour-target path. The current bridge submits Cocos'
-  packed 24-byte vertex format directly, using normalized RGBA8 attributes rather than
-  expanding colours into temporary float arrays.
+  GPU fences and a constrained offscreen colour-target path.
 - **Cocos integration:** patched Cocos render-queue submission and texture handling, Xbox
   application entry point, frame/presentation lifecycle, GLView, FileUtils and packaged-font
   resolution. tools/patch_cocos_xbox360.py applies guarded source edits to the fetched engine;
   the compatibility GL header is for compilation and is not a desktop OpenGL runtime.
 - **Game drawing:** Xbox-specific geometry paths for polygon/DrawNode content, terrain and
-  Box2D debug drawing. Large level polygons retain their visual outline; physics fixtures are
-  only created when the polygon is within Box2D's vertex limit.
+  Box2D debug drawing.
 - **Audio:** FAudio-Xenon mixed through SDL3-Xenon, with mono/stereo Ogg Vorbis decoding.
   tools/prepare_xbox_assets.py can transcode supported source audio to OGG using FFmpeg.
 - **Storage and text input:** XAM saved-game package storage and an XAM on-screen keyboard
@@ -71,9 +69,6 @@ Expected outputs:
 - **Networking:** existing TCP/LAN discovery and level-transfer paths are included. Cocos
   HTTP/download sources are linked to XSDK libcurl and Mbed TLS with peer and hostname
   verification enabled. The Xbox Cocos target excludes WebSocket/Socket.IO sources.
-- **Renderer optimization:** the latest Xbox-only renderer change removes per-batch Cocos colour
-  conversion and large temporary upload staging arrays. It reduces CPU-side copying and memory
-  use in the renderer path; no Xbox frame-rate benchmark has been recorded.
 
 ## Asset staging
 
@@ -87,18 +82,9 @@ asset directory or destination, or use --game-lib /path/to/your/Android/libMyGam
 generate them. The Xbox FileUtils path resolution checks game:/assets/ and then the title
 root for relative files.
 
-For detailed browser NPC and item artwork, also supply a decrypted game SWF and FFDec:
-
-    python3 tools/prepare_xbox_assets.py \
-      --source /path/to/your/assets \
-      --destination build/xbox360/assets \
-      --game-lib /path/to/your/Android/libMyGame.so \
-      --flash-swf /path/to/game_e_v1_87_g.dec.swf \
-      --ffdec /path/to/ffdec
-
-Java must be installed or selected with --java. These inputs are user-supplied and are not
-bundled. Without the extracted Flash art index, browser NPCs and items deliberately use
-geometric stand-ins. Diagnostic-only staging may omit runtime tables with
+Detailed browser NPC/item art extraction from Flash assets is not part of this branch. Where
+those assets are unavailable, browser characters/items may use the existing geometric fallback.
+Diagnostic-only staging may omit runtime tables with
 --allow-missing-runtime-tables; that output is not a complete playable asset package.
 
 ## Local build
