@@ -123,7 +123,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tools/fetch_engine.sh
+          tools/fetch_engine.sh --xbox
 
       - name: Apply the Cocos Xenos renderer and texture patch
         run: |

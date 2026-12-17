@@ -7,8 +7,10 @@
 #      config.json kept, fbx-conv moved to tools/);
 #   3. applies thirdparty/patches/*.patch in name order (skipping already applied ones).
 #
-# Usage: tools/fetch_engine.sh [--force]
+# Usage: tools/fetch_engine.sh [--force] [--xbox]
 #   --force   delete and recreate thirdparty/cocos2d-x
+#   --xbox    also fetch the Xbox 360 source dependencies into thirdparty/xbox360-deps
+#             (freetype, zlib, libpng, libjpeg-turbo; only the XSDK build in xbox360/ needs them)
 #
 # Linux also needs the system packages the engine links against, e.g. on Debian / Ubuntu:
 #   sudo apt install build-essential cmake ninja-build python3 libx11-dev libxi-dev libxrandr-dev \
@@ -27,10 +29,12 @@ deps_url="${OW_DEPS_URL:-https://github.com/cocos2d/cocos2d-x-3rd-party-libs-bin
 step() { printf '\033[36m==> %s\033[0m\n' "$*"; }
 
 force=0
+xbox=0
 for arg in "$@"; do
     case "$arg" in
         --force) force=1 ;;
-        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        --xbox) xbox=1 ;;
+        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
@@ -118,7 +122,7 @@ if [ -e "$engine" ]; then
 fi
 [ -e "$engine" ] || install_engine
 install_patches
-fetch_xbox_dependencies
+if [ "$xbox" -eq 1 ]; then fetch_xbox_dependencies; fi
 
 if [ ! -f "$engine/cocos/cocos2d.h" ] || [ ! -d "$engine/external/Box2D/prebuilt" ]; then
     echo "engine setup incomplete: $engine" >&2

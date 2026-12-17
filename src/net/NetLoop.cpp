@@ -67,10 +67,15 @@ void NetLoop::shutdown() {
 
     // This callback targets the NetLoop singleton, which intentionally lives
     // until process exit. Remove it while Director/Scheduler still exist.
+#if defined(OW_PLATFORM_XBOX360)
+    // Only the Xbox application calls this before Director::end(). Elsewhere it
+    // runs from ~AppDelegate after Director is purged, and getInstance() would
+    // quietly build a new Director at exit.
     if (auto director = cocos2d::Director::getInstance()) {
         if (auto scheduler = director->getScheduler())
             scheduler->unscheduleAllForTarget(this);
     }
+#endif
 
     if (_thread.joinable()) _thread.join();
 

@@ -19,6 +19,8 @@ out/
 # recreated by tools/fetch_engine.ps1; thirdparty/patches/ stays tracked.
 thirdparty/cocos2d-x/
 thirdparty/_downloads/
+# Xbox 360 source dependencies (tools/fetch_engine.sh --xbox)
+thirdparty/xbox360-deps/
 
 # local clangd flags (machine-specific NDK path)
 compile_flags.txt

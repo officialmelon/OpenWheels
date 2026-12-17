@@ -409,7 +409,7 @@ const std::string& LanDiscovery::instanceId() const {
 
 void LanDiscovery::announce(const std::string& name, const std::string& device, uint16_t tcpPort,
                             const std::vector<std::string>& services) {
-    _worker->setInfo(name, device, tcpPort, services);
+    if (_worker) _worker->setInfo(name, device, tcpPort, services);
 }
 
 void LanDiscovery::stop() {
@@ -433,7 +433,7 @@ int LanDiscovery::addObserver(PeersCallback callback) {
     if (first) {
         _peers.clear();
         setMulticastLock(true);
-        _worker->setBrowsing(true);
+        if (_worker) _worker->setBrowsing(true);
     }
     if (callback) callback(_peers);
     return id;
@@ -442,14 +442,14 @@ int LanDiscovery::addObserver(PeersCallback callback) {
 void LanDiscovery::removeObserver(int observerId) {
     if (!_observers.erase(observerId)) return;
     if (_observers.empty()) {
-        _worker->setBrowsing(false);
+        if (_worker) _worker->setBrowsing(false);
         setMulticastLock(false);
         _peers.clear();
     }
 }
 
 void LanDiscovery::refresh() {
-    _worker->query();
+    if (_worker) _worker->query();
 }
 
 void LanDiscovery::peersChanged(std::vector<Peer> peers) {

@@ -737,6 +737,14 @@ void update(float dt, bool gameplayActive)
         if (s.glow) s.glow->clear();
         return;
     }
+    if (!pad::anyConnected())
+    {
+        // No controller: nothing to navigate, so skip the scene scans below
+        // (including the periodic pause-menu scan during gameplay).
+        if (s.focus || s.selectDown) reset();
+        s.pauseMenu = nullptr;
+        return;
+    }
     // Gameplay normally suppresses menu navigation, but the in-game PauseLayer
     // is still a menu. Discover it periodically instead of returning before
     // the scene scan; this keeps controller focus available on pause/settings
@@ -758,11 +766,6 @@ void update(float dt, bool gameplayActive)
         return;
     }
     s.wasGameplay = false;
-    if (!pad::anyConnected())
-    {
-        if (s.focus || s.selectDown) reset();
-        return;
-    }
 
     // Focus mode <-> free pointer (R3).
     if (pad::pressed(pad::kRS))

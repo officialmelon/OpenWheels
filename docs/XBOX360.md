@@ -111,7 +111,7 @@ the XSDK CMake toolchain:
 
 Fetch the pinned Cocos engine and source dependencies:
 
-    bash tools/fetch_engine.sh
+    bash tools/fetch_engine.sh --xbox
 
 Fetch the XSDK TLS/HTTP ports at the revisions used by CI:
 

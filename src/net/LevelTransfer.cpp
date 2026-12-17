@@ -208,10 +208,15 @@ void LevelTransfer::shutdown() {
 
     // Both callbacks are scheduler-owned and their targets are process-lived
     // singletons. Unschedule them before the Xbox application destroys Director.
+#if defined(OW_PLATFORM_XBOX360)
+    // Only the Xbox application calls this before Director::end(). Elsewhere it
+    // runs from ~AppDelegate after Director is purged, and getInstance() would
+    // quietly build a new Director at exit.
     if (auto director = Director::getInstance()) {
         if (auto scheduler = director->getScheduler())
             scheduler->unscheduleAllForTarget(this);
     }
+#endif
 
     if (_listener) {
         _listener->close();

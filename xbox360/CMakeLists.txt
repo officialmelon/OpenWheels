@@ -82,7 +82,7 @@ set(OW_XBOX360_DEPS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../thirdparty/xbox360-deps")
 foreach(required_dep freetype zlib libpng libjpeg-turbo)
     if(NOT EXISTS "${OW_XBOX360_DEPS_ROOT}/${required_dep}/CMakeLists.txt")
         message(FATAL_ERROR
-            "Missing Xbox source dependency '${required_dep}'. Run tools/fetch_engine.sh first.")
+            "Missing Xbox source dependency '${required_dep}'. Run tools/fetch_engine.sh --xbox first.")
     endif()
 endforeach()
 
