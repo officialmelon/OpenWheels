@@ -977,8 +977,6 @@ void LevelB2D::addShape(LevelDataElement* shape, int index)
 
 namespace {
 
-constexpr int kMaxLevelPolygonVertices = 4096;
-
 // Affine point transform in float arithmetic, written out at every use in the original (cocos2d's
 // PointApplyAffineTransform works in double and is not used here).
 inline b2Vec2 transformPoint(const AffineTransform& t, float x, float y)
@@ -1221,44 +1219,42 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
             bool hasCount = vertsElement->intAttribute("n", &count);
             int id = -1;
             vertsElement->intAttribute("id", &id);
-            std::vector<Vec2> verts;
+            Vec2 verts[10];
             if (!hasCount)
             {
-                const auto cached = _polygonVerts.find(id);
-                if (cached != _polygonVerts.end())
+                std::vector<Vec2> cached = _polygonVerts[id];
+                count = (int)cached.size();
+                for (int i = 0; i < count; i++)
                 {
-                    verts = cached->second;
+                    verts[i] = cached[i];
                 }
-                count = (int)verts.size();
             }
             else
             {
-                if (count < 3 || count > kMaxLevelPolygonVertices)
+                if (count <= 10)
                 {
-                    delete vertsElement;
-                    break;
+                    for (int i = 0; i < count; i++)
+                    {
+                        verts[i] =
+                            stringToVec(vertsElement->stringAttribute("v" + std::to_string(i)));
+                    }
                 }
-                verts.resize((size_t)count);
+                convertVerts(verts, count);
+                std::vector<Vec2> list;
                 for (int i = 0; i < count; i++)
                 {
-                    verts[i] =
-                        stringToVec(vertsElement->stringAttribute("v" + std::to_string(i)));
+                    list.push_back(verts[i]);
                 }
-                convertVerts(verts.data(), count);
-                _polygonVerts[id] = verts;
+                _polygonVerts[id] = list;
             }
             delete vertsElement;
-            if (count < 3 || count > kMaxLevelPolygonVertices)
-            {
-                break;
-            }
 
             // The vertices are stretched to the shape's width/height.
             float maxX = 0.0f;
             float minX = 0.0f;
             float maxY = 0.0f;
             float minY = 0.0f;
-            for (int i = 0; i < count; i++)
+            for (unsigned int i = 0; i < count; i++)
             {
                 if (verts[i].x > maxX)
                 {
@@ -1282,22 +1278,21 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
 
             AffineTransform transform = AffineTransformTranslate(AffineTransformIdentity, x, y);
             b2Fixture* fixture = nullptr;
-            if (interactive && count <= b2_maxPolygonVertices)
+            if (interactive)
             {
                 transform = AffineTransformRotate(transform, angle);
                 b2PolygonShape polygon;
-                std::vector<b2Vec2> physicsVerts((size_t)count);
-                for (int i = 0; i < count; i++)
+                b2Vec2 physicsVerts[10];
+                for (unsigned int i = 0; i < count; i++)
                 {
                     physicsVerts[i] =
                         transformPoint(transform, verts[i].x * scaleX, verts[i].y * scaleY);
                 }
-                polygon.Set(physicsVerts.data(), count);
+                polygon.Set(physicsVerts, count);
                 fixtureDef.shape = &polygon;
                 fixture = levelBody->CreateFixture(&fixtureDef);
             }
-            // Keep the full visual outline even when Box2D's convex fixture limit is exceeded.
-            for (int i = 0; i < count; i++)
+            for (unsigned int i = 0; i < count; i++)
             {
                 verts[i].x *= scaleX * _ptmRatio;
                 verts[i].y *= scaleY * _ptmRatio;
@@ -1305,11 +1300,10 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
             AffineTransform artTransform = AffineTransformRotate(
                 AffineTransformTranslate(AffineTransformIdentity, x * _ptmRatio, _ptmRatio * y),
                 angle);
-            // ONLINE (PC addition): use the browser polygon's full drawn outline when present.
-            std::vector<Vec2> onlineVerts;
+            // ONLINE (PC addition): drawn from the browser polygon's own outline when it has one.
+            Vec2 onlineVerts[100];
             int onlineCount =
                 online::flashLevel() ? onlinePolygonArtVerts(shape, scaleX, scaleY, onlineVerts) : 0;
-            Vec2* drawVerts = onlineCount > 0 ? onlineVerts.data() : verts.data();
             PolygonShape* polygonShape = new (std::nothrow) PolygonShape();
             // FIX (reconstruction): a static polygon's vertices are local to `pos`, which
             // PolygonShape::init already applies as the art transform; passing artTransform as
@@ -1317,7 +1311,8 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
             // origin, i.e. off-screen - every static polygon and art shape of a level was
             // invisible. Rectangles and triangles pass identity here.
             (void)artTransform;
-            polygonShape->init(Vec2(x * _ptmRatio, _ptmRatio * y), angle, drawVerts,
+            polygonShape->init(Vec2(x * _ptmRatio, _ptmRatio * y), angle,
+                               onlineCount > 0 ? onlineVerts : verts,
                                onlineCount > 0 ? onlineCount : count, AffineTransformIdentity,
                                fillColor, outlineColor, opacity, borderWidth, drawNode, false);
             polygonShape->setIndex(index);
@@ -1329,50 +1324,48 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
         }
         case 4:
         {
-            // Art polygon: same cached vertex stream as case 3, but never has a fixture.
+            // Art polygon: like case 3 (up to 100 vertices, own cache) but never has a fixture.
             LevelDataElement* vertsElement = new (std::nothrow) LevelDataElement;
             vertsElement->init(shape->getData()->FirstChildElement());
             int count = 0;
             bool hasCount = vertsElement->intAttribute("n", &count);
             int id = -1;
             vertsElement->intAttribute("id", &id);
-            std::vector<Vec2> verts;
+            Vec2 verts[100];
             if (!hasCount)
             {
-                const auto cached = _artVerts.find(id);
-                if (cached != _artVerts.end())
+                std::vector<Vec2> cached = _artVerts[id];
+                count = (int)cached.size();
+                for (int i = 0; i < count; i++)
                 {
-                    verts = cached->second;
+                    verts[i] = cached[i];
                 }
-                count = (int)verts.size();
             }
             else
             {
-                if (count < 3 || count > kMaxLevelPolygonVertices)
+                if (count <= 100)
                 {
-                    delete vertsElement;
-                    break;
+                    for (int i = 0; i < count; i++)
+                    {
+                        verts[i] =
+                            stringToVec(vertsElement->stringAttribute("v" + std::to_string(i)));
+                    }
                 }
-                verts.resize((size_t)count);
+                convertVerts(verts, count);
+                std::vector<Vec2> list;
                 for (int i = 0; i < count; i++)
                 {
-                    verts[i] =
-                        stringToVec(vertsElement->stringAttribute("v" + std::to_string(i)));
+                    list.push_back(verts[i]);
                 }
-                convertVerts(verts.data(), count);
-                _artVerts[id] = verts;
+                _artVerts[id] = list;
             }
             delete vertsElement;
-            if (count < 3 || count > kMaxLevelPolygonVertices)
-            {
-                break;
-            }
 
             float maxX = 0.0f;
             float minX = 0.0f;
             float maxY = 0.0f;
             float minY = 0.0f;
-            for (int i = 0; i < count; i++)
+            for (unsigned int i = 0; i < count; i++)
             {
                 if (verts[i].x > maxX)
                 {
@@ -1393,7 +1386,7 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
             }
             float scaleX = (width == 0.0f) ? 1.0f : width / (maxX - minX);
             float scaleY = (height == 0.0f) ? 1.0f : height / (maxY - minY);
-            for (int i = 0; i < count; i++)
+            for (unsigned int i = 0; i < count; i++)
             {
                 verts[i].x *= scaleX * _ptmRatio;
                 verts[i].y *= scaleY * _ptmRatio;
@@ -1404,7 +1397,7 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
             PolygonShape* polygonShape = new (std::nothrow) PolygonShape();
             // FIX (reconstruction): identity initial transform, see the polygon case above.
             (void)artTransform;
-            polygonShape->init(Vec2(x * _ptmRatio, _ptmRatio * y), angle, verts.data(), count,
+            polygonShape->init(Vec2(x * _ptmRatio, _ptmRatio * y), angle, verts, count,
                                AffineTransformIdentity, fillColor, outlineColor, opacity,
                                borderWidth, drawNode, false);
             polygonShape->setIndex(index);
@@ -1691,45 +1684,43 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
         }
         b2PolygonShape polygon;
         int count = 0;
-        std::vector<Vec2> verts;
+        Vec2 verts[10];
         bool hasCount = vertsElement->intAttribute("n", &count);
         int id = -1;
         vertsElement->intAttribute("id", &id);
         if (!hasCount)
         {
-            const auto cached = _polygonVerts.find(id);
-            if (cached != _polygonVerts.end())
+            std::vector<Vec2> cached = _polygonVerts[id];
+            count = (int)cached.size();
+            for (int i = 0; i < count; i++)
             {
-                verts = cached->second;
+                verts[i] = cached[i];
             }
-            count = (int)verts.size();
         }
         else
         {
-            if (count < 3 || count > kMaxLevelPolygonVertices)
+            if (count <= 10)
             {
-                delete vertsElement;
-                break;
+                for (int i = 0; i < count; i++)
+                {
+                    verts[i] = stringToVec(vertsElement->stringAttribute("v" + std::to_string(i)));
+                }
             }
-            verts.resize((size_t)count);
+            convertVerts(verts, count);
+            std::vector<Vec2> list;
             for (int i = 0; i < count; i++)
             {
-                verts[i] = stringToVec(vertsElement->stringAttribute("v" + std::to_string(i)));
+                list.push_back(verts[i]);
             }
-            convertVerts(verts.data(), count);
-            _polygonVerts[id] = verts;
+            _polygonVerts[id] = list;
         }
         delete vertsElement;
-        if (count < 3 || count > kMaxLevelPolygonVertices)
-        {
-            break;
-        }
 
         float maxX = 0.0f;
         float minX = 0.0f;
         float maxY = 0.0f;
         float minY = 0.0f;
-        for (int i = 0; i < count; i++)
+        for (unsigned int i = 0; i < count; i++)
         {
             if (verts[i].x > maxX)
             {
@@ -1755,35 +1746,28 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
         }
         float scaleY = (height == 0.0f) ? 1.0f : height / (maxY - minY);
 
-        const bool canCreateFixture = interactive && count <= b2_maxPolygonVertices;
-        std::vector<b2Vec2> physicsVerts;
-        if (canCreateFixture)
+        b2Vec2 physicsVerts[10];
+        for (unsigned int i = 0; i < count; i++)
         {
-            physicsVerts.resize((size_t)count);
-        }
-        for (int i = 0; i < count; i++)
-        {
-            verts[i].x *= scaleX;
-            verts[i].y *= scaleY;
-            if (canCreateFixture)
-            {
-                physicsVerts[i] = transformPoint(transform, verts[i].x, verts[i].y);
-            }
-            verts[i].x *= _ptmRatio;
-            verts[i].y *= _ptmRatio;
+            verts[i].x = verts[i].x * scaleX;
+            verts[i].y = verts[i].y * scaleY;
+            physicsVerts[i] = transformPoint(transform, verts[i].x, verts[i].y);
+            verts[i].x = verts[i].x * _ptmRatio;
+            verts[i].y = verts[i].y * _ptmRatio;
         }
         b2Fixture* fixture = nullptr;
-        if (canCreateFixture)
+        if (interactive)
         {
-            polygon.Set(physicsVerts.data(), count);
+            polygon.Set(physicsVerts, count);
             fixtureDef.shape = &polygon;
             fixture = body->CreateFixture(&fixtureDef);
         }
-        // ONLINE (PC addition): preserve the browser polygon's full drawn outline.
-        std::vector<Vec2> onlineVerts;
+        // ONLINE (PC addition): browser polygons are drawn from their own outline (the converter's
+        // <av>, else the vertices above), not from the fixture's convex hull.
+        Vec2 onlineVerts[100];
         int onlineCount =
             online::flashLevel() ? onlinePolygonArtVerts(shape, scaleX, scaleY, onlineVerts) : 0;
-        Vec2* drawVerts = onlineCount > 0 ? onlineVerts.data() : verts.data();
+        Vec2* drawVerts = onlineCount > 0 ? onlineVerts : verts;
         int drawCount = onlineCount > 0 ? onlineCount : count;
         if (groupItem == nullptr)
         {
@@ -1817,49 +1801,49 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
     }
     case 4:
     {
-        // Grouped art polygon; retain the full vertex list instead of a fixed 100-entry buffer.
+        // RE-TODO(@005d0cb4): only the group path exists here; a non-interactive art shape always
+        // takes the static branch, an interactive one without a group would crash as in the
+        // original (groupItem->addShapeItem on nullptr).
         LevelDataElement* vertsElement = new (std::nothrow) LevelDataElement;
         vertsElement->init(shape->getData()->FirstChildElement());
         int count = 0;
         bool hasCount = vertsElement->intAttribute("n", &count);
         int id = -1;
         vertsElement->intAttribute("id", &id);
-        std::vector<Vec2> verts;
+        Vec2 verts[100];
         if (!hasCount)
         {
-            const auto cached = _artVerts.find(id);
-            if (cached != _artVerts.end())
+            std::vector<Vec2> cached = _artVerts[id];
+            count = (int)cached.size();
+            for (int i = 0; i < count; i++)
             {
-                verts = cached->second;
+                verts[i] = cached[i];
             }
-            count = (int)verts.size();
         }
         else
         {
-            if (count < 3 || count > kMaxLevelPolygonVertices)
+            if (count <= 100)
             {
-                delete vertsElement;
-                break;
+                for (int i = 0; i < count; i++)
+                {
+                    verts[i] = stringToVec(vertsElement->stringAttribute("v" + std::to_string(i)));
+                }
             }
-            verts.resize((size_t)count);
+            convertVerts(verts, count);
+            std::vector<Vec2> list;
             for (int i = 0; i < count; i++)
             {
-                verts[i] = stringToVec(vertsElement->stringAttribute("v" + std::to_string(i)));
+                list.push_back(verts[i]);
             }
-            convertVerts(verts.data(), count);
-            _artVerts[id] = verts;
+            _artVerts[id] = list;
         }
         delete vertsElement;
-        if (count < 3 || count > kMaxLevelPolygonVertices)
-        {
-            break;
-        }
 
         float maxX = 0.0f;
         float minX = 0.0f;
         float maxY = 0.0f;
         float minY = 0.0f;
-        for (int i = 0; i < count; i++)
+        for (unsigned int i = 0; i < count; i++)
         {
             if (verts[i].x > maxX)
             {
@@ -1880,7 +1864,7 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
         }
         float scaleX = (width == 0.0f) ? 1.0f : width / (maxX - minX);
         float scaleY = (height == 0.0f) ? 1.0f : height / (maxY - minY);
-        for (int i = 0; i < count; i++)
+        for (unsigned int i = 0; i < count; i++)
         {
             verts[i].x *= scaleX * _ptmRatio;
             verts[i].y *= scaleY * _ptmRatio;
@@ -1891,8 +1875,8 @@ ShapeItem* LevelB2D::addShape(LevelDataElement* shape, GroupItem* groupItem, Vec
                                                            _ptmRatio * (groupOffset.y + y)),
                                   angle);
         PolygonShape* polygonShape = new (std::nothrow) PolygonShape();
-        polygonShape->init(Vec2::ZERO, 0.0f, verts.data(), count, artTransform, fillColor,
-                           outlineColor, opacity, borderWidth, drawNode, true);
+        polygonShape->init(Vec2::ZERO, 0.0f, verts, count, artTransform, fillColor, outlineColor,
+                           opacity, borderWidth, drawNode, true);
         polygonShape->setIndex(index);
         groupItem->addShapeItem(polygonShape);
         break;
@@ -1965,7 +1949,7 @@ void LevelB2D::convertVerts(Vec2* verts, int count)
 // ONLINE (PC addition): see LevelB2D.h. <av n v0..> is written by FlashLevelConverter with the
 // same integer scale as the shape's <v>, so the shape's stretch applies to it unchanged.
 int LevelB2D::onlinePolygonArtVerts(LevelDataElement* shape, float scaleX, float scaleY,
-                                    std::vector<Vec2>& verts)
+                                    Vec2* verts)
 {
     tinyxml2::XMLElement* art = shape->getData()->FirstChildElement("av");
     if (art == nullptr)
@@ -1973,24 +1957,22 @@ int LevelB2D::onlinePolygonArtVerts(LevelDataElement* shape, float scaleX, float
         return 0;
     }
     int count = 0;
-    if (art->QueryIntAttribute("n", &count) != tinyxml2::XML_SUCCESS ||
-        count < 3 || count > kMaxLevelPolygonVertices)
+    art->QueryIntAttribute("n", &count);
+    if (count < 3 || count > 100)
     {
         return 0;
     }
-    verts.resize((size_t)count);
     const char separator = (_version >= 1.84) ? '_' : '.';
     for (int i = 0; i < count; i++)
     {
         const char* text = art->Attribute(("v" + std::to_string(i)).c_str());
         if (text == nullptr || strchr(text, separator) == nullptr)
         {
-            verts.clear();
             return 0;
         }
         verts[i] = stringToVec(text);
     }
-    convertVerts(verts.data(), count);
+    convertVerts(verts, count);
     for (int i = 0; i < count; i++)
     {
         verts[i].x *= scaleX * _ptmRatio;
